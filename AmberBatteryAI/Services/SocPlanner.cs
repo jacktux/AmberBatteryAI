@@ -34,7 +34,8 @@ public static class SocPlanner
     }
 
     public const double MorningTargetPercent = 30;
-    public const double HardFloorPercent = 20;
+    /// <summary>The lowest SOC the add-on will ever plan for (the lowest stop SOC the options allow). The conserve helper can set a higher floor.</summary>
+    public const double HardFloorPercent = 10;
     public const double OvernightHours = 12;
 
     /// <summary>

@@ -26,6 +26,7 @@ public class DayProjectionTests
         Now = Noon,
         CapacityKwh = 40,
         StartSocPercent = soc,
+        ConservePercent = 20,
         FloorKwhAt = _ => 8,
         Load = FlatLoad(load),
         ImportPrices = Flat(importPrice),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.3
+
+### Changed
+- `input_number.battery_conserve_at_6am` can now be set below 20% (down to 10%); the add-on used to treat any value under 20 as 20. The hard floor is the helper value, and the add-on never plans below 10%. Note the `min_export_stop_soc` option (default 20) is a separate lower limit on the export stop SOC: lower it to the same value as the helper (for example 15) or exports will still stop at 20%.
+
 ## 1.25.2
 
 ### Changed

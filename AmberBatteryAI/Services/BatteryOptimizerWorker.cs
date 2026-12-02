@@ -410,8 +410,8 @@ public class BatteryOptimizerWorker(
 
         bool floorParsed = double.TryParse(floorKwh, NumberStyles.Float, CultureInfo.InvariantCulture, out double floorKwhValue) && batteryCapacityKwh > 0;
         double floorSoc = floorParsed
-            ? Math.Max(20.0, floorKwhValue / batteryCapacityKwh * 100.0)
-            : 20.0;
+            ? Math.Max(SocPlanner.EffectiveHardFloorPercent(conservePercent), floorKwhValue / batteryCapacityKwh * 100.0)
+            : SocPlanner.EffectiveHardFloorPercent(conservePercent);
 
         // Same rounding and limits as the stop SOC that is applied below, so the model sees the real start level.
         double plannedExportStopSoc = Math.Round(Math.Clamp(Math.Min(100.0, floorSoc + 2), config.GetValue("Optimizer:MinExportStopSoc", 20.0), config.GetValue("Optimizer:MaxExportStopSoc", 95.0)), 0);
