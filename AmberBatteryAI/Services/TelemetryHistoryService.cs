@@ -15,6 +15,8 @@ public class TelemetryHistoryService
     private const string FilePrefix = "samples-";
     private const string FileExtension = ".jsonl";
     private const string DateFormat = "yyyy-MM-dd";
+    /// <summary>Samples are kept for at least a full calendar month, so month-to-date totals stay complete.</summary>
+    private const int MinSampleRetentionDays = 32;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -38,7 +40,7 @@ public class TelemetryHistoryService
         _logger = logger;
         _decisions = decisions;
         _directory = Path.GetDirectoryName(promptStorage.GetStoragePath()) ?? Path.GetTempPath();
-        _retentionDays = Math.Max(1, config.GetValue("Optimizer:DecisionLogRetentionDays", 30));
+        _retentionDays = Math.Max(MinSampleRetentionDays, config.GetValue("Optimizer:DecisionLogRetentionDays", 30));
         int sampleMinutes = config.GetValue("Telemetry:SampleIntervalMinutes", 5);
         _maxGap = TimeSpan.FromMinutes(Math.Clamp(sampleMinutes <= 0 ? 5 : sampleMinutes, 1, 60) * 3);
     }
@@ -99,6 +101,13 @@ public class TelemetryHistoryService
         }
 
         return samples;
+    }
+
+    /// <summary>Grid export so far this calendar month inside the penalty window (see <see cref="MiddayExport"/>).</summary>
+    public double BuildMiddayExportKwh(MiddayExport.Settings settings)
+    {
+        var now = DateTimeOffset.Now;
+        return MiddayExport.MonthToDateKwh(Read(now.Day), now, settings, _maxGap);
     }
 
     public List<DailyPnl> BuildDailyPnl(int days) =>

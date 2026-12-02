@@ -65,7 +65,8 @@ public record LeverEnvelope(
     double ForecastMaxPrice,
     double PriceHysteresis,
     int? HoldLimitWatts,
-    int? SellNowLimitWatts);
+    int? SellNowLimitWatts,
+    double PriceOffset = 0);
 
 public record LeverResult(bool Hold, double ExportPrice, double ReservePoints, int? PowerLimitWatts, bool Differs, List<string> Notes)
 {
@@ -113,7 +114,17 @@ public static class LeverPlanner
     public static double SellNowPrice(double baseThreshold, double? livePrice) =>
         Math.Round(livePrice is double live ? Math.Min(baseThreshold, live) : baseThreshold, 3);
 
+    /// <summary>
+    /// The envelope can be in net-of-penalty prices (see <see cref="MiddayExport"/>); the result is converted back
+    /// to the live feed-in price scale by <see cref="LeverEnvelope.PriceOffset"/>.
+    /// </summary>
     public static LeverResult Evaluate(LeverEnvelope env, AiLevers? levers, bool canSell)
+    {
+        var result = EvaluateNet(env, levers, canSell);
+        return env.PriceOffset == 0 ? result : result with { ExportPrice = Math.Round(result.ExportPrice + env.PriceOffset, 3) };
+    }
+
+    private static LeverResult EvaluateNet(LeverEnvelope env, AiLevers? levers, bool canSell)
     {
         var notes = new List<string>();
         var code = new LeverResult(env.CodeHold, env.CodeThreshold, 0, null, false, notes);

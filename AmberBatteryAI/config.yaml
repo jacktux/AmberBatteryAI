@@ -1,6 +1,6 @@
 name: Amber Battery AI
 description: AI-powered wholesale electricity arbitrage optimizer for Sigenstor and Amber Express
-version: "1.23.0"
+version: "1.24.0"
 slug: amber_battery_ai
 init: false
 arch:
@@ -59,6 +59,10 @@ options:
   look_ahead_buy_enabled: false
   look_ahead_buy_tolerance: 0.01
   force_charge_target_soc: 90
+  midday_export_penalty: 0
+  midday_export_free_kwh: 8
+  midday_window_start_hour: 10
+  midday_window_end_hour: 14
   price_watch_enabled: true
   price_watch_shift_percent: 10
   price_watch_min_shift: 0.02
@@ -127,6 +131,10 @@ schema:
   look_ahead_buy_enabled: bool?
   look_ahead_buy_tolerance: float(0,0.1)?
   force_charge_target_soc: int(30,100)?
+  midday_export_penalty: float(0,1)?
+  midday_export_free_kwh: float(0,1000)?
+  midday_window_start_hour: float(0,23)?
+  midday_window_end_hour: float(1,24)?
   price_watch_enabled: bool?
   price_watch_shift_percent: float(1,100)?
   price_watch_min_shift: float(0,1)?

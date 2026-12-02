@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.24.0
+
+### Added
+- Midday export penalty for tariffs such as Endeavour Energy N61 (1.9c/kWh on grid export in 10:00-14:00 above 8 kWh per calendar month). Options `midday_export_penalty` (0 = off, N61 is 0.019), `midday_export_free_kwh` (8), `midday_window_start_hour` (10) and `midday_window_end_hour` (14).
+- The add-on adds up the month's window export from the telemetry samples (kept for at least 32 days now). Once less than 1 kWh of the allowance is left, the penalty is taken off every window price the export planner sees (best window, look-ahead, ramp, sell floor), so it will not sell at midday for less than the penalty costs. The export price written to Home Assistant stays on the live feed-in price scale.
+- Decision notes show `midday_export` ("midday export 6.2 of 8 kWh this month - ..."), and the prompt placeholder `{{middayExportStatus}}` carries the same text.
+- The weekday 16:00-20:00 bonus (+12.5c, Nov-Mar) is already in the Amber feed-in price, so no setting is needed for it.
+
 ## 1.23.0
 
 ### Changed
