@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.4
+
+### Fixed
+- Tonight's surplus is no longer all-or-nothing against tomorrow's prices. 1.25.1 ignored tomorrow's prices only when tomorrow's solar could refill the battery completely from the conserve target; a small shortfall (for example 32 kWh of solar against 34 kWh of room after the conserve helper was lowered to 15) switched that off and the whole surplus was held for tomorrow's peak. Now prices after tomorrow's solar takeover are always ignored when there is a Solcast forecast for tomorrow, and only the energy tomorrow's solar cannot replace (room minus tomorrow's net solar) is kept above the floor. The rest is sold tonight. The decision notes say how many kWh are being kept.
+
 ## 1.25.3
 
 ### Changed

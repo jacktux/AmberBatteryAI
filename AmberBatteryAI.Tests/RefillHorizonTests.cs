@@ -13,7 +13,7 @@ public class RefillHorizonTests
             .ToList();
 
     [Fact]
-    public void NoCutoffWhenTomorrowDoesNotRefill()
+    public void NoCutoffWithoutATomorrowForecast()
     {
         Assert.Null(RefillHorizon.Cutoff(At(2, 20, 20), false, Solar(), 0.9, 1.0, 0.6, 7.5, 1.5));
     }
@@ -32,6 +32,14 @@ public class RefillHorizonTests
     public void NoCutoffBeforeTodaysTakeover()
     {
         Assert.Null(RefillHorizon.Cutoff(At(3, 5, 0), true, Solar(), 0.9, 1.0, 0.6, 7.5, 1.5));
+    }
+
+    [Fact]
+    public void OnlyWhatTomorrowsSolarCannotReplaceIsKept()
+    {
+        Assert.Equal(1.7, RefillHorizon.KeepKwh(34, 32.3), 2);
+        Assert.Equal(0, RefillHorizon.KeepKwh(30, 32.3));
+        Assert.Equal(34, RefillHorizon.KeepKwh(34, -1));
     }
 
     [Fact]
