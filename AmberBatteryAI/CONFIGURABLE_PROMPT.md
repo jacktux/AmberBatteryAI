@@ -115,6 +115,7 @@ COMPUTED VALUES (calculated by the system; trust these, do not recompute them)
 - effective_sell_floor = {{effectiveSellFloor}}
 - conserve_soc_at_6am = {{conserveSocAt6am}}
 - midday_export_status = {{middayExportStatus}}
+- peak_prep_status = {{peakPrepStatus}}
 ```
 
 `best_feed_in_window` ends with the look-ahead result, HOLD or SELL NOW. `export_price_hysteresis` is read from `input_number.export_price_hysteresis` (default 0.02): the export automation starts at feed-in >= export_price but only stops below export_price minus this, so `effective_sell_floor` (suggested price minus hysteresis) is the price selling really continues down to. Tests B and C should use it for energy already being sold. `suggested_export_power_limit` is in watts, includes the current house load (it is a discharge limit, grid export = limit - home load). It is a price-ranked ramp: the half-hours are ranked by forecast feed-in price and the surplus goes to the best ones first, up to the maximum discharge power (`max_export_power_watts`, default 15000), so it is high in a top-priced half-hour. While the price is below export_price it is sized for when the price arrives, so it is not left at the minimum if a sell window exists. The system enforces it, so the prompt should tell the AI to copy it into `export_power_limit` instead of using a fixed value.
@@ -141,6 +142,8 @@ The AI must always return valid JSON with these exact properties:
 The system appends a "[System] Applied: ..." line to the reasoning shown on the dashboard saying whether an export is actually happening (feed-in versus export_price, SOC versus export_start_soc). Tell the AI that discharging for house load is automatic in SELF CONSUME, and that during HOLD it must not say it is discharging or exporting now.
 
 `conserve_soc_at_6am` is the lowest SOC the battery should reach before solar takes over next morning (from the first step after 06:00 where haircut solar covers the house load, found from the Solcast tomorrow forecast; 07:30 if that forecast is unavailable), read from `input_number.battery_conserve_at_6am` (default 30). Use `{{conserveSocAt6am}}` instead of writing a fixed percentage.
+
+`{{peakPrepStatus}}` reports the premium sell window, the best price in it and, with `peak_resell_enabled`, whether the system is buying or waiting to fill the battery for it (or says peak prep is off).
 
 `{{middayExportStatus}}` reports the month-to-date export inside the midday penalty window (for example `midday export 6.2 of 8 kWh this month - 1.8 kWh still penalty-free`), or says it does not apply when `midday_export_penalty` is 0. The code already takes the penalty off window prices, so the model only needs to describe it.
 

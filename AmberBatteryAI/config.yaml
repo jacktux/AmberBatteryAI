@@ -63,6 +63,15 @@ options:
   midday_export_free_kwh: 8
   midday_window_start_hour: 10
   midday_window_end_hour: 14
+  peak_prep_enabled: false
+  peak_window_start_hour: 16
+  peak_window_end_hour: 20
+  peak_weekdays_only: true
+  peak_months_from: 11
+  peak_months_to: 3
+  peak_resell_enabled: false
+  peak_resell_degradation: 0.05
+  peak_resell_min_margin: 0.01
   price_watch_enabled: true
   price_watch_shift_percent: 10
   price_watch_min_shift: 0.02
@@ -135,6 +144,15 @@ schema:
   midday_export_free_kwh: float(0,1000)?
   midday_window_start_hour: float(0,23)?
   midday_window_end_hour: float(1,24)?
+  peak_prep_enabled: bool?
+  peak_window_start_hour: float(0,23)?
+  peak_window_end_hour: float(1,24)?
+  peak_weekdays_only: bool?
+  peak_months_from: int(1,12)?
+  peak_months_to: int(1,12)?
+  peak_resell_enabled: bool?
+  peak_resell_degradation: float(0,0.5)?
+  peak_resell_min_margin: float(0,0.5)?
   price_watch_enabled: bool?
   price_watch_shift_percent: float(1,100)?
   price_watch_min_shift: float(0,1)?
