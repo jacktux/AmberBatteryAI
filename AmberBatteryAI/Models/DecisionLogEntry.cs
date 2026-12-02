@@ -76,6 +76,7 @@ public record DecisionComputed
     [JsonPropertyName("ev_priority")] public string? EvPriority { get; init; }
     [JsonPropertyName("grid_buy")] public string? GridBuy { get; init; }
     [JsonPropertyName("midday_export")] public string? MiddayExport { get; init; }
+    [JsonPropertyName("peak_prep")] public string? PeakPrep { get; init; }
     [JsonPropertyName("ev_grab_base")] public double? EvGrabBase { get; init; }
     [JsonPropertyName("ev_grab_applied")] public double? EvGrabApplied { get; init; }
     [JsonPropertyName("ev_grab_reason")] public string? EvGrabReason { get; init; }

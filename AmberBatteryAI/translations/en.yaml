@@ -146,6 +146,33 @@ configuration:
   midday_window_end_hour:
     name: "Midday window end hour"
     description: "End of the penalty window (local time)."
+  peak_prep_enabled:
+    name: "Peak prep"
+    description: "Before a premium sell window (N61: weekdays 16:00-20:00, Nov-Mar) keep the battery's energy for it instead of selling earlier at a lower price."
+  peak_window_start_hour:
+    name: "Peak window start hour"
+    description: "Start of the premium sell window (local time)."
+  peak_window_end_hour:
+    name: "Peak window end hour"
+    description: "End of the premium sell window (local time)."
+  peak_weekdays_only:
+    name: "Peak weekdays only"
+    description: "The premium window applies Monday to Friday only."
+  peak_months_from:
+    name: "Peak first month"
+    description: "First month of the premium season (11 = November)."
+  peak_months_to:
+    name: "Peak last month"
+    description: "Last month of the premium season (3 = March). A season that wraps the year end is handled."
+  peak_resell_enabled:
+    name: "Peak resell (buy to sell later)"
+    description: "Before the premium window, buy from the grid in the cheapest slots to fill the battery when solar will not, but only if the peak price beats the buy price after losses, wear and the minimum margin."
+  peak_resell_degradation:
+    name: "Peak resell wear cost ($/kWh)"
+    description: "Battery wear cost counted against each kWh bought to resell."
+  peak_resell_min_margin:
+    name: "Peak resell minimum margin ($/kWh)"
+    description: "Profit per kWh bought, after losses and wear, below which the add-on will not buy to resell."
   price_watch_enabled:
     name: "Price watcher"
     description: "Poll live prices and run early when they move away from the forecast."

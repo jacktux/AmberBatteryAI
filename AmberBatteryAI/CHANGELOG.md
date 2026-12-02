@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.25.0
+
+### Added
+- Peak prep for a premium sell window (Endeavour Energy N61: weekdays 16:00-20:00, November to March). Off by default; options `peak_prep_enabled`, `peak_window_start_hour` (16), `peak_window_end_hour` (20), `peak_weekdays_only` (on), `peak_months_from` (11) and `peak_months_to` (3).
+- Before the window the battery holds its energy for it: when the best 30 minutes in the window (trusted at 95%) beat the current 30-minute price by more than $0.02, the look-ahead says HOLD, without the usual distance discount. A live price of $0.50 or more (a spike) still sells at once.
+- Peak resell (`peak_resell_enabled`, off by default): before the window, if solar will not fill the battery, it buys only the missing energy in the cheapest 30-minute slots. A slot qualifies only when peak price x 95% x 90% round trip - `peak_resell_degradation` ($0.05) - `peak_resell_min_margin` ($0.01) is above the buy price, and `max_import_price` still caps it. The price watcher starts a run when a chosen slot begins.
+- Decision notes show `peak_prep` (the window, its best price and what resell is doing), and the prompt placeholder `{{peakPrepStatus}}` carries the same text.
+
 ## 1.24.0
 
 ### Added
