@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.1
+
+### Fixed
+- The look-ahead no longer holds tonight's surplus for a price tomorrow evening. When tomorrow's solar can refill the battery, energy sold tonight is replaced for free, so only prices up to an hour after tomorrow's solar takeover count. On 2 Dec at 20:20 it held 3.5 kWh above the floor for a forecast $0.597 at 19:30 the next day while the live price was $0.17. The decision notes say "prices after ... are ignored because tomorrow's solar refills the battery" when this applies. If tomorrow's solar cannot refill the battery, nothing changes.
+
 ## 1.24.0
 
 ### Added
