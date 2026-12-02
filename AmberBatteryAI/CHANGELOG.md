@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.5
+
+### Changed
+- The energy kept for tomorrow's solar shortfall (added in 1.25.4) is now an option, `refill_keep_enabled`, off by default. A lower `battery_conserve_at_6am` helper makes more room to refill tomorrow, which used to raise the kept energy and cut what could be sold tonight, the opposite of what lowering the helper should do. With the option off, the helper alone sets the reserve: everything above the floor can be sold tonight when tonight's prices are better, and prices after tomorrow's solar takeover are ignored whenever there is a Solcast forecast for tomorrow.
+
 ## 1.25.4
 
 ### Fixed

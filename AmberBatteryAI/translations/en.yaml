@@ -170,6 +170,9 @@ configuration:
   peak_resell_degradation:
     name: "Peak resell wear cost ($/kWh)"
     description: "Battery wear cost counted against each kWh bought to resell."
+  refill_keep_enabled:
+    name: "Keep energy for tomorrow's solar shortfall"
+    description: "Off (default): you control the reserve through the 06:00 helper and everything above the floor can be sold tonight. On: also keep the energy tomorrow's solar cannot replace (battery room minus tomorrow's net solar) for tomorrow's prices."
   peak_resell_min_margin:
     name: "Peak resell minimum margin ($/kWh)"
     description: "Profit per kWh bought, after losses and wear, below which the add-on will not buy to resell."

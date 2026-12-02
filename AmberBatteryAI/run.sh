@@ -66,6 +66,7 @@ if [ -f "$OPTIONS_FILE" ]; then
   export Optimizer__PeakResellEnabled=$(jq -r 'if .peak_resell_enabled == null then false else .peak_resell_enabled end' "$OPTIONS_FILE")
   export Optimizer__PeakResellDegradation=$(jq -r '.peak_resell_degradation // 0.05' "$OPTIONS_FILE")
   export Optimizer__PeakResellMinMargin=$(jq -r '.peak_resell_min_margin // 0.01' "$OPTIONS_FILE")
+  export Optimizer__RefillKeepEnabled=$(jq -r 'if .refill_keep_enabled == null then false else .refill_keep_enabled end' "$OPTIONS_FILE")
   export Optimizer__PriceWatchEnabled=$(jq -r 'if .price_watch_enabled == null then true else .price_watch_enabled end' "$OPTIONS_FILE")
   export Optimizer__PriceWatchShiftPercent=$(jq -r '.price_watch_shift_percent // 10' "$OPTIONS_FILE")
   export Optimizer__PriceWatchMinShift=$(jq -r '.price_watch_min_shift // 0.02' "$OPTIONS_FILE")
