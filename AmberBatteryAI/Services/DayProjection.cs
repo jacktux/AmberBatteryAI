@@ -153,6 +153,8 @@ public record ProjectionInput
     public double ImportStopSocPercent { get; init; }
     public double ImportPowerKw { get; init; } = 5;
     public double RoundTripEfficiency { get; init; } = 0.90;
+    /// <summary>The conserve target; the projection never plans below it (see <see cref="SocPlanner.EffectiveHardFloorPercent"/>).</summary>
+    public double ConservePercent { get; init; }
     /// <summary>Solar multiplier for the low case when Solcast gives no 10th percentile estimate.</summary>
     public double SolarConfidence { get; init; } = 0.6;
     public ForecastBiasReport? Bias { get; init; }
@@ -290,7 +292,7 @@ public static class DayProjector
     public static SimulationResult Simulate(ProjectionInput input, ProjectionScenario scenario)
     {
         double capacity = input.CapacityKwh;
-        double hardFloor = capacity * SocPlanner.HardFloorPercent / 100;
+        double hardFloor = capacity * SocPlanner.EffectiveHardFloorPercent(input.ConservePercent) / 100;
         double eta = Math.Sqrt(Math.Clamp(input.RoundTripEfficiency, 0.01, 1));
         double energy = Math.Clamp(input.StartSocPercent / 100 * capacity, 0, capacity);
 

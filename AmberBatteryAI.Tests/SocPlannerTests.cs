@@ -37,11 +37,22 @@ public class SocPlannerTests
     }
 
     [Fact]
-    public void HourlyFloorIsHardFloorWhenPlentyOfSolarIsStillToCome()
+    public void HourlyFloorNeverDropsBelowTheConserveTargetEvenWithPlentyOfSolar()
     {
         var now = new DateTime(2026, 11, 17, 10, 0, 0);
-        double floor = SocPlanner.HourlyFloorKwh(40, now, Sun(now, 10, 17, 8), 0.75, 1.0, 0, 0.6, 30)!.Value;
-        Assert.Equal(8, floor, 2);
+        var sun = Sun(now, 10, 17, 8);
+        Assert.Equal(12, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 30)!.Value, 2);
+        Assert.Equal(10, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 25)!.Value, 2);
+        // A target below the battery's own 20% limit still floors at 20%.
+        Assert.Equal(8, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 10)!.Value, 2);
+    }
+
+    [Fact]
+    public void LumpSumFloorAlsoFollowsTheConserveTarget()
+    {
+        Assert.Equal(10, SocPlanner.FloorKwh(40, 0.75, 50, 0, 12, 25), 2);
+        Assert.Equal(25, SocPlanner.EffectiveHardFloorPercent(25));
+        Assert.Equal(20, SocPlanner.EffectiveHardFloorPercent(10));
     }
 
     [Fact]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.2
+
+### Changed
+- The hard floor now follows `input_number.battery_conserve_at_6am`. Before, the planned floor could drop to a fixed 20% during the day when solar was still to come, and a feed-in spike above $1.00 sold down to 22%. Now the floor, the day projection, the spike stop SOC (conserve + 2) and the minimum export stop SOC never go below the conserve target. The battery's own 20% limit still applies if the helper is set lower than 20. With the helper at 25%, the battery is never planned below 25%.
+- The prompt's "hard floor" wording and the energy-budget line use the helper value ({{conserveSoc}}) instead of a fixed 20%.
+
 ## 1.25.1
 
 ### Fixed

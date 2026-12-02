@@ -187,6 +187,7 @@ public class DayProjectionService(TelemetryHistoryService telemetry, ProjectionS
                 Now = now,
                 CapacityKwh = ctx.CapacityKwh,
                 StartSocPercent = ctx.SocPercent,
+                ConservePercent = ctx.ConservePercent,
                 // The first step uses the floor the optimizer just computed; later steps use the floor as it will be then.
                 FloorKwhAt = t => t <= now.DateTime.AddMinutes(30) ? ctx.FloorKwh : FloorAt(t),
                 Load = load,

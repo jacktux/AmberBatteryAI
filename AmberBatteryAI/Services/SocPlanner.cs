@@ -37,6 +37,13 @@ public static class SocPlanner
     public const double HardFloorPercent = 20;
     public const double OvernightHours = 12;
 
+    /// <summary>
+    /// The lowest SOC the planners will ever plan to use: the user's conserve target (input_number.battery_conserve_at_6am),
+    /// but never below the absolute <see cref="HardFloorPercent"/> of the battery.
+    /// </summary>
+    public static double EffectiveHardFloorPercent(double conservePercent) =>
+        Math.Max(HardFloorPercent, double.IsFinite(conservePercent) ? Math.Min(conservePercent, 100) : MorningTargetPercent);
+
     /// <summary>Keeps the user's 06:00 target between the 20% hard floor and 100%.</summary>
     public static double ClampMorningTarget(double percent) =>
         double.IsFinite(percent) ? Math.Clamp(percent, HardFloorPercent, 100) : MorningTargetPercent;
@@ -51,7 +58,7 @@ public static class SocPlanner
     /// </summary>
     public static double FloorKwh(double capacityKwh, double avgLoadKw, double netSolarKwhUntil18, double heatingReserveKwh, double hourOfDay, double morningTargetPercent = MorningTargetPercent)
     {
-        double minKwh = capacityKwh * HardFloorPercent / 100;
+        double minKwh = capacityKwh * EffectiveHardFloorPercent(morningTargetPercent) / 100;
         double floor;
         if (hourOfDay >= 6 && hourOfDay < 18)
             floor = RequiredKwhAt18(capacityKwh, avgLoadKw, morningTargetPercent) - Math.Max(netSolarKwhUntil18 - heatingReserveKwh, 0);
@@ -103,7 +110,7 @@ public static class SocPlanner
         if (slots.Count == 0)
             return null;
 
-        double minKwh = capacityKwh * HardFloorPercent / 100;
+        double minKwh = capacityKwh * EffectiveHardFloorPercent(morningTargetPercent) / 100;
         DateTime sixAm = now.Date.AddHours(6);
         if (sixAm <= now)
             sixAm = sixAm.AddDays(1);
