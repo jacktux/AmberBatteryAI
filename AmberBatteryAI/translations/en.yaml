@@ -173,6 +173,15 @@ configuration:
   refill_keep_enabled:
     name: "Keep energy for tomorrow's solar shortfall"
     description: "Off (default): you control the reserve through the 06:00 helper and everything above the floor can be sold tonight. On: also keep the energy tomorrow's solar cannot replace (battery room minus tomorrow's net solar) for tomorrow's prices."
+  load_auto_enabled:
+    name: "Use measured house load"
+    description: "Use the overnight load (mean of recent nights x 1.05) and morning load (75th percentile of recent mornings) measured from telemetry instead of average_load_kw and morning_load_kw. Needs 3 or more nights of samples; car charging is excluded."
+  export_stop_margin_points:
+    name: "Export stop margin (SOC points)"
+    description: "Extra SOC points above the floor at which exporting stops (default 2). Lower it to sell closer to the floor."
+  forecast_bias_adjust_enabled:
+    name: "Discount later prices by forecast bias"
+    description: "Lower later feed-in forecast prices by the measured average overshoot for their distance, so the add-on holds for a forecast peak only when it is still better after that overshoot."
   peak_resell_min_margin:
     name: "Peak resell minimum margin ($/kWh)"
     description: "Profit per kWh bought, after losses and wear, below which the add-on will not buy to resell."

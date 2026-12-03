@@ -27,9 +27,9 @@ public static class SocPlanner
         Math.Min(100, Math.Ceiling(currentSocPercent + Math.Max(0, hysteresis) + 1));
 
     /// <summary>Energy that exporting will actually sell: everything above the export stop level, not just above the floor.</summary>
-    public static double SellableKwh(double storedKwh, double floorKwh, double capacityKwh)
+    public static double SellableKwh(double storedKwh, double floorKwh, double capacityKwh, double marginPoints = 2)
     {
-        double stopKwh = Math.Min(capacityKwh, floorKwh + capacityKwh * 0.02);
+        double stopKwh = Math.Min(capacityKwh, floorKwh + capacityKwh * Math.Max(0, marginPoints) / 100);
         return Math.Max(0, storedKwh - stopKwh);
     }
 

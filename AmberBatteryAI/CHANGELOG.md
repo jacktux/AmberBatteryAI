@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.26.0
+
+### Added
+- `load_auto_enabled` (off by default): the floor uses the house load measured from the telemetry samples instead of `average_load_kw` and `morning_load_kw`. Overnight = the mean of the last complete nights (21:00-06:00) x 1.05, morning = the 75th percentile of the last mornings (06:00-07:30), car charging excluded, and it needs 3 or more nights, otherwise the options are kept. The decision notes show `measured_load`. In the 24 Nov-2 Dec history the measured night load was 0.75-0.83 kW (option 0.9).
+- `export_stop_margin_points` (default 2, as before): the SOC points above the floor where exporting stops, previously fixed at 2.
+- `forecast_bias_adjust_enabled` (off by default): later feed-in forecast prices (1 hour or more ahead) are lowered by the measured mean overshoot for their distance bucket (needs 20 or more samples, never more than 40% of the price, never raises a price), so a forecast peak that usually arrives lower does not cause a hold for a price that never comes.
+
 ## 1.25.6 (2026-12-03)
 
 ### Fixed
