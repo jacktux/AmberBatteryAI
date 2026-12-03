@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.6 (2026-12-03)
+
+### Fixed
+- The midday export allowance (`midday_export_free_kwh`, default 8) is a per-day figure averaged over the month, not a monthly total. The month's penalty-free pool is now that x the days in the month (248 kWh in December), and the status reads for example "midday export 6.2 of 248 kWh this month (8 kWh/day x 31 days) - 241.8 kWh still penalty-free".
+- Behaviour change for existing users: the penalty used to switch on after 7 kWh of window export in a month, so it will now rarely apply and midday selling is no longer discounted by it until the monthly pool is nearly used. The 1 kWh safety margin is unchanged and the pool is not paced by days left.
+
 ## 1.25.5
 
 ### Changed

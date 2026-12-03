@@ -145,7 +145,7 @@ The system appends a "[System] Applied: ..." line to the reasoning shown on the 
 
 `{{peakPrepStatus}}` reports the premium sell window, the best price in it and, with `peak_resell_enabled`, whether the system is buying or waiting to fill the battery for it (or says peak prep is off).
 
-`{{middayExportStatus}}` reports the month-to-date export inside the midday penalty window (for example `midday export 6.2 of 8 kWh this month - 1.8 kWh still penalty-free`), or says it does not apply when `midday_export_penalty` is 0. The code already takes the penalty off window prices, so the model only needs to describe it.
+`{{middayExportStatus}}` reports the month-to-date export inside the midday penalty window (for example `midday export 6.2 of 248 kWh this month (8 kWh/day x 31 days) - 241.8 kWh still penalty-free`; the allowance is per day, averaged over the month), or says it does not apply when `midday_export_penalty` is 0. The code already takes the penalty off window prices, so the model only needs to describe it.
 
 ### Example Custom Prompt
 

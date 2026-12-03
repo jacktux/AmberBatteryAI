@@ -138,8 +138,8 @@ configuration:
     name: "Midday export penalty ($/kWh)"
     description: "Penalty per kWh of grid export inside the midday window once the monthly allowance is used (Endeavour Energy N61: 0.019). 0 = off."
   midday_export_free_kwh:
-    name: "Midday export allowance (kWh/month)"
-    description: "Grid export per calendar month inside the midday window before the penalty applies."
+    name: "Midday export allowance (kWh/day)"
+    description: "Penalty-free grid export per day inside the midday window, averaged over the month (Endeavour Energy N61: 8). The month's allowance is this x the days in the month."
   midday_window_start_hour:
     name: "Midday window start hour"
     description: "Start of the penalty window (local time)."

@@ -403,7 +403,7 @@ public class BatteryOptimizerWorker(
         // What tomorrow's solar cannot replace stays in the battery; everything else above the floor can be sold tonight.
         double refillReserveKwh = laterCutoff is null || !config.GetValue("Optimizer:RefillKeepEnabled", false) ? 0 : RefillHorizon.KeepKwh(tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh);
         var midday = MiddayExport.From(config);
-        var middayStatus = MiddayExport.Assess(midday.Enabled ? telemetryHistory.BuildMiddayExportKwh(midday) : 0, midday);
+        var middayStatus = MiddayExport.Assess(midday.Enabled ? telemetryHistory.BuildMiddayExportKwh(midday) : 0, midday, DateTimeOffset.Now);
         var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = await BuildComputedValuesAsync(haClient, soc, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, hotWaterFull.ReserveKwh, exportPowerKw, feedInEntity, forecastHours, exportPriceHysteresis, homeLoadWatts, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, ct);
         string exportPriceHysteresisText = F(exportPriceHysteresis);
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)

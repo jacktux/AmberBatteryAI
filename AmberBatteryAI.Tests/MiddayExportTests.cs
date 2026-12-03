@@ -33,15 +33,29 @@ public class MiddayExportTests
     }
 
     [Fact]
+    public void AllowanceIsPerDayTimesDaysInTheMonth()
+    {
+        Assert.Equal(248, MiddayExport.MonthAllowanceKwh(Local(12, 2, 15), N61), 3);
+        Assert.Equal(224, MiddayExport.MonthAllowanceKwh(Local(2, 10, 15), N61), 3);
+    }
+
+    [Fact]
     public void AllowanceIsActiveNearTheLimit()
     {
-        Assert.False(MiddayExport.Assess(5.0, N61).PenaltyActive);
-        var near = MiddayExport.Assess(7.5, N61);
+        var asOf = Local(12, 2, 15);
+        Assert.False(MiddayExport.Assess(8.0, N61, asOf).PenaltyActive);
+        Assert.False(MiddayExport.Assess(246.5, N61, asOf).PenaltyActive);
+        var near = MiddayExport.Assess(247.5, N61, asOf);
         Assert.True(near.PenaltyActive);
         Assert.Equal(0.5, near.RemainingKwh, 3);
-        Assert.True(MiddayExport.Assess(12, N61).PenaltyActive);
-        Assert.False(MiddayExport.Assess(12, new MiddayExport.Settings(0, 8, 10, 14)).Enabled);
+        Assert.True(MiddayExport.Assess(260, N61, asOf).PenaltyActive);
+        Assert.False(MiddayExport.Assess(260, new MiddayExport.Settings(0, 8, 10, 14), asOf).Enabled);
     }
+
+    [Fact]
+    public void StatusTextShowsTheMonthlyPool() =>
+        Assert.Equal("midday export 6.2 of 248 kWh this month (8 kWh/day x 31 days) - 241.8 kWh still penalty-free",
+            MiddayExport.Assess(6.2, N61, Local(12, 2, 15)).Text);
 
     [Fact]
     public void PenaltyComesOffWindowSlotsOnly()
