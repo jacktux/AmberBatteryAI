@@ -29,6 +29,9 @@ actions:
       stop_price: '{{ start_price - hysteresis }}'
       start_soc: '{{ stop_soc + soc_hysteresis }}'
       remote_on: '{{ is_state(''switch.la_sigenstor_1_system_ems_remote'', ''on'') }}'
+      remote_idle: >-
+        {{ not remote_on or is_state('select.la_sigenstor_1_system_ems_remotecontrolmode',
+        'Maximum self-consumption') }}
       exporting: >-
         {{ remote_on and
         is_state('select.la_sigenstor_1_system_ems_remotecontrolmode', 'Command
@@ -40,7 +43,7 @@ actions:
       - conditions:
           - condition: template
             value_template: >-
-              {{ not remote_on and feed_price >= start_price and soc > start_soc
+              {{ remote_idle and feed_price >= start_price and soc > start_soc
               }}
         sequence:
           - action: number.set_value

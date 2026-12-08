@@ -43,6 +43,7 @@ actions:
       start_soc: '{{ stop_soc - soc_hysteresis }}'
       remote_on: '{{ is_state(''switch.la_sigenstor_1_system_ems_remote'', ''on'') }}'
       current_mode: '{{ states(''select.la_sigenstor_1_system_ems_remotecontrolmode'') }}'
+      remote_idle: '{{ not remote_on or current_mode == ''Maximum self-consumption'' }}'
       is_charging: '{{ remote_on and current_mode in [pv_first_mode, grid_first_mode] }}'
       is_deep_negative: >-
         {{ general_price < deep_negative_start or (is_charging and current_mode
@@ -56,7 +57,7 @@ actions:
       - conditions:
           - condition: template
             value_template: >-
-              {{ data_ok and not remote_on and general_price <= start_price and
+              {{ data_ok and remote_idle and general_price <= start_price and
               soc < start_soc }}
         sequence:
           - action: number.set_value

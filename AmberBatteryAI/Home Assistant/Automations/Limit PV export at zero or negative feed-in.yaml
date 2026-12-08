@@ -1,5 +1,8 @@
 ﻿alias: Limit PV export at zero or negative feed-in
-description: Trim PV system limit to PV output minus excess export when feed-in <= 0.
+description: >-
+  Trim PV system limit to PV output minus excess export when feed-in <= 0. Only
+  touches the EMS remote while the control mode is Maximum self-consumption, so
+  it never cancels or blocks an export, import or forced car grid charge.
 triggers:
   - trigger: state
     entity_id: sensor.amber_express_home_feed_in_price
@@ -18,6 +21,9 @@ actions:
   - variables:
       limit_entity: number.la_sigenstor_1_pv_power_system_limit
       remote_switch: switch.la_sigenstor_1_system_ems_remote
+      self_mode: Maximum self-consumption
+      mode_free: >-
+        {{ is_state('select.la_sigenstor_1_system_ems_remotecontrolmode', self_mode) }}
       price: '{{ states(''sensor.amber_express_home_feed_in_price'') | float(1) }}'
       grid_w: |-
         {{ states('sensor.la_electrical_grid_power') | float(0)
@@ -45,7 +51,7 @@ actions:
       is_limiting: '{{ (new_w | float) < (max_w | float) }}'
   - if:
       - condition: template
-        value_template: '{{ is_limiting and not is_state(remote_switch, ''on'') }}'
+        value_template: '{{ mode_free and is_limiting and not is_state(remote_switch, ''on'') }}'
     then:
       - action: switch.turn_on
         target:
@@ -63,7 +69,7 @@ actions:
           value: '{{ (new_w | float * per_w) | round(2) }}'
   - if:
       - condition: template
-        value_template: '{{ not is_limiting and not is_state(remote_switch, ''off'') }}'
+        value_template: '{{ mode_free and not is_limiting and not is_state(remote_switch, ''off'') }}'
     then:
       - delay:
           milliseconds: 500
