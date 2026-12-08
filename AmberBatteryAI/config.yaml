@@ -1,6 +1,6 @@
 name: Amber Battery AI
 description: AI-powered wholesale electricity arbitrage optimizer for Sigenstor and Amber Express
-version: "1.26.0"
+version: "1.27.0"
 slug: amber_battery_ai
 init: false
 arch:
@@ -98,6 +98,8 @@ options:
   ev_hot_water_guard: true
   ev_assumed_charge_kw: 3.7
   ev_plenty_points: 20
+  deploy_automations: false
+  automation_entity_overrides: ""
 schema:
   ai_provider_endpoint: str
   ai_api_key: password
@@ -183,3 +185,5 @@ schema:
   ev_hot_water_guard: bool?
   ev_assumed_charge_kw: float(1,22)?
   ev_plenty_points: float(5,60)?
+  deploy_automations: bool?
+  automation_entity_overrides: str?

@@ -92,6 +92,8 @@ if [ -f "$OPTIONS_FILE" ]; then
   export Ev__HotWaterGuard=$(jq -r 'if .ev_hot_water_guard == null then true else .ev_hot_water_guard end' "$OPTIONS_FILE")
   export Ev__AssumedChargeKw=$(jq -r '.ev_assumed_charge_kw // 3.7' "$OPTIONS_FILE")
   export Ev__PlentyPoints=$(jq -r '.ev_plenty_points // 20' "$OPTIONS_FILE")
+  export Automations__Deploy=$(jq -r 'if .deploy_automations == null then false else .deploy_automations end' "$OPTIONS_FILE")
+  export Automations__EntityOverrides=$(jq -r '.automation_entity_overrides // ""' "$OPTIONS_FILE")
 fi
 
 export ASPNETCORE_URLS="http://0.0.0.0:8099"

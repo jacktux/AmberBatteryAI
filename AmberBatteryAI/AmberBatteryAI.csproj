@@ -5,4 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>d4fc9b5a-f0c0-404a-84c0-47ffa74c2f98</UserSecretsId>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The bundled automations ship inside the add-on and are pushed to Home Assistant when deploy_automations is on. -->
+    <None Include="Home Assistant\Automations\*.yaml" Link="Automations\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+  </ItemGroup>
 </Project>

@@ -18,6 +18,7 @@ builder.Services.AddHostedService<TelemetrySampler>();
 builder.Services.AddSingleton<OptimizerState>();
 builder.Services.AddHostedService<BatteryOptimizerWorker>();
 builder.Services.AddHostedService<PriceWatcher>();
+builder.Services.AddHostedService<AutomationDeployService>();
 
 var app = builder.Build();
 
