@@ -69,7 +69,8 @@ actions:
                 value_template: |-
                   {{ not sensor_ok or (mode != 'minimal' and mode != 'full')
                      or (mode == 'minimal' and temp >= 60)
-                     or (mode == 'full' and temp >= 80) }}
+                     or (mode == 'full' and temp >= 80)
+                     or (mode == 'full' and full_done) }}
         sequence:
           - action: switch.turn_off
             target:

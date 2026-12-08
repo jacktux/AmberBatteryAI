@@ -3,7 +3,9 @@ description: >-
   Export battery when feed-in price is high and stop at configured SOC,
   resetting discharge limit on finish. Restarts only once SOC is above the stop
   SOC plus the SOC hysteresis helper. Only manages the EMS remote while it is in
-  discharging mode, so it never cancels a grid charge.
+  discharging mode, so it never cancels a grid charge. v2: never starts when
+  the price or SOC sensor is unavailable, and stops an export in progress if
+  either becomes unavailable.
 triggers:
   - trigger: state
     entity_id:
@@ -18,6 +20,9 @@ triggers:
     event: start
 actions:
   - variables:
+      data_ok: >-
+        {{ states('sensor.amber_express_home_feed_in_price') | is_number and
+        states('sensor.la_electrical_battery_soc') | is_number }}
       feed_price: '{{ states(''sensor.amber_express_home_feed_in_price'') | float(0) }}'
       soc: '{{ states(''sensor.la_electrical_battery_soc'') | float(0) }}'
       start_price: '{{ states(''input_number.export_price'') | float(0.30) }}'
@@ -43,7 +48,7 @@ actions:
       - conditions:
           - condition: template
             value_template: >-
-              {{ remote_idle and feed_price >= start_price and soc > start_soc
+              {{ data_ok and remote_idle and feed_price >= start_price and soc > start_soc
               }}
         sequence:
           - action: number.set_value
@@ -65,7 +70,7 @@ actions:
               entity_id: switch.la_sigenstor_1_system_ems_remote
       - conditions:
           - condition: template
-            value_template: '{{ exporting and (feed_price < stop_price or soc <= stop_soc) }}'
+            value_template: '{{ exporting and (not data_ok or feed_price < stop_price or soc <= stop_soc) }}'
         sequence:
           - action: switch.turn_off
             target:
@@ -86,7 +91,7 @@ actions:
               value: '{{ default_limit }}'
       - conditions:
           - condition: template
-            value_template: '{{ exporting and current_limit != export_limit }}'
+            value_template: '{{ data_ok and exporting and current_limit != export_limit }}'
         sequence:
           - action: number.set_value
             target:
