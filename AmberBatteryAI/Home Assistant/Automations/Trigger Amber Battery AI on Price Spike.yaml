@@ -16,7 +16,7 @@ conditions:
   - condition: template
     value_template: >
       {{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered,
-      0))) > 300 }}
+      0)) > 300 }}
 actions:
   - action: rest_command.trigger_amber_battery_ai
 mode: single
