@@ -51,6 +51,7 @@ public static class AutomationDeployer
         ["sensor.la_electrical_battery_soc"] = "HomeAssistant:BatterySocEntity",
         ["sensor.amber_express_home_general_price"] = "HomeAssistant:GeneralPriceEntity",
         ["sensor.amber_express_home_feed_in_price"] = "HomeAssistant:FeedInPriceEntity",
+        ["sensor.la_electrical_grid_power"] = "HomeAssistant:GridPowerEntity",
         ["sensor.la_sigenstor1_solar_power"] = "HomeAssistant:SolarPowerEntity",
         ["sensor.la_hot_water_tank_temperature_2"] = "HomeAssistant:HotWaterTankTempEntity",
         ["input_select.hot_water_mode"] = "HomeAssistant:HotWaterModeEntity",
