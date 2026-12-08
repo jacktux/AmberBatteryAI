@@ -1,0 +1,22 @@
+﻿alias: Trigger Amber Battery AI on Price Spike
+description: >-
+  Immediately triggers an AI optimization cycle when a wholesale price spike
+  begins.
+triggers:
+  - trigger: state
+    entity_id:
+      - binary_sensor.amber_express_home_price_spike
+    to: 'on'
+  - trigger: state
+    entity_id:
+      - sensor.amber_express_home_feed_in_price
+    attribute: descriptor
+    to: spike
+conditions:
+  - condition: template
+    value_template: >
+      {{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered |
+      default(0))) > 300 }}
+actions:
+  - action: rest_command.trigger_amber_battery_ai
+mode: single

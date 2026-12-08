@@ -1,0 +1,128 @@
+﻿alias: Amber Import Battery When Price Low
+description: >-
+  Import power to battery when general price is low and stop at configured SOC,
+  resetting charge limit on finish. Restarts only once SOC is below the stop SOC
+  minus the SOC hysteresis helper. When general price is below -30c (-$0.30),
+  uses Command charging (consume grid power first) and sets charge limit to
+  15000W; it stays in grid-first until the price rises above -25c. Otherwise
+  uses consume PV power first and input_number.import_power_limit. v8: never
+  starts when the price or SOC sensor is unavailable, and stops an import in
+  progress if either becomes unavailable.
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.amber_express_home_general_price
+      - sensor.la_electrical_battery_soc
+      - input_number.import_price
+      - input_number.import_price_hysteresis
+      - input_number.import_stop_soc
+      - input_number.import_soc_hysteresis
+      - input_number.import_power_limit
+      - select.la_sigenstor_1_system_ems_remotecontrolmode
+      - number.la_sigenstor_1_battery_power_charge_limit
+  - trigger: homeassistant
+    event: start
+actions:
+  - variables:
+      data_ok: >-
+        {{ states('sensor.amber_express_home_general_price') | is_number and
+        states('sensor.la_electrical_battery_soc') | is_number }}
+      general_price: '{{ states(''sensor.amber_express_home_general_price'') | float(0) }}'
+      soc: '{{ states(''sensor.la_electrical_battery_soc'') | float(0) }}'
+      start_price: '{{ states(''input_number.import_price'') | float(0.05) }}'
+      hysteresis: '{{ states(''input_number.import_price_hysteresis'') | float(0.02) }}'
+      stop_soc: '{{ states(''input_number.import_stop_soc'') | float(95) }}'
+      soc_hysteresis: '{{ states(''input_number.import_soc_hysteresis'') | float(2) }}'
+      import_limit: '{{ states(''input_number.import_power_limit'') | float(5000) }}'
+      default_limit: 15000
+      grid_first_mode: Command charging (consume grid power first)
+      pv_first_mode: Command charging (consume PV power first)
+      deep_negative_start: -0.3
+      deep_negative_exit: -0.25
+      stop_price: '{{ start_price + hysteresis }}'
+      start_soc: '{{ stop_soc - soc_hysteresis }}'
+      remote_on: '{{ is_state(''switch.la_sigenstor_1_system_ems_remote'', ''on'') }}'
+      current_mode: '{{ states(''select.la_sigenstor_1_system_ems_remotecontrolmode'') }}'
+      is_charging: '{{ remote_on and current_mode in [pv_first_mode, grid_first_mode] }}'
+      is_deep_negative: >-
+        {{ general_price < deep_negative_start or (is_charging and current_mode
+        == grid_first_mode and general_price < deep_negative_exit) }}
+      target_mode: '{{ grid_first_mode if is_deep_negative else pv_first_mode }}'
+      target_limit: '{{ default_limit if is_deep_negative else import_limit }}'
+      current_limit: >-
+        {{ states('number.la_sigenstor_1_battery_power_charge_limit') | float(0)
+        }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ data_ok and not remote_on and general_price <= start_price and
+              soc < start_soc }}
+        sequence:
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_charge_limit
+            data:
+              value: '{{ target_limit }}'
+          - delay:
+              seconds: 1
+          - action: select.select_option
+            target:
+              entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+            data:
+              option: '{{ target_mode }}'
+          - delay:
+              seconds: 2
+          - action: switch.turn_on
+            target:
+              entity_id: switch.la_sigenstor_1_system_ems_remote
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ is_charging and (not data_ok or general_price > stop_price or
+              soc >= stop_soc) }}
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.la_sigenstor_1_system_ems_remote
+          - delay:
+              seconds: 2
+          - action: select.select_option
+            target:
+              entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+            data:
+              option: Maximum self-consumption
+          - delay:
+              seconds: 1
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_charge_limit
+            data:
+              value: '{{ default_limit }}'
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ data_ok and is_charging and (current_limit != target_limit or
+              current_mode != target_mode) }}
+        sequence:
+          - if:
+              - condition: template
+                value_template: '{{ current_limit != target_limit }}'
+            then:
+              - action: number.set_value
+                target:
+                  entity_id: number.la_sigenstor_1_battery_power_charge_limit
+                data:
+                  value: '{{ target_limit }}'
+          - if:
+              - condition: template
+                value_template: '{{ current_mode != target_mode }}'
+            then:
+              - action: select.select_option
+                target:
+                  entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+                data:
+                  option: '{{ target_mode }}'
+mode: queued
+max: 3
+max_exceeded: silent

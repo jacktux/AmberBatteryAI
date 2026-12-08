@@ -1,0 +1,41 @@
+﻿alias: Battery grid mode notification
+description: Notify phone and watch when the battery starts or stops exporting or importing
+triggers:
+  - trigger: state
+    entity_id: sensor.battery_grid_mode
+    to:
+      - Consume
+      - Exporting
+      - Importing
+    for: '00:0:10'
+conditions:
+  - condition: template
+    value_template: |
+      {{ trigger.from_state is not none
+         and trigger.from_state.state in ['Consume','Exporting','Importing']
+         and trigger.from_state.state != trigger.to_state.state }}
+actions:
+  - action: notify.mobile_app_pixel_9a
+    data:
+      title: >
+        {{ {'Exporting':'Exporting to grid','Importing':'Buying from
+        grid','Consume':'Self-consuming'}[trigger.to_state.state] }}
+      message: >
+        {{ trigger.from_state.state }} → {{ trigger.to_state.state }} · SOC {{
+        states('sensor.la_electrical_battery_soc') | round(0, default=0) }}%
+      data:
+        clickAction: /dashboard-house/amber
+        ttl: 0
+        priority: high
+        tag: battery_grid
+        group: battery_grid
+        channel: battery_grid
+        importance: high
+        color: >
+          {{
+          {'Exporting':'#2E7D32','Importing':'#C62828','Consume':'#757575'}[trigger.to_state.state]
+          }}
+        vibrationPattern: >
+          {{ '100, 1000, 100, 1000, 100, 1000' if trigger.to_state.state ==
+          'Importing' else '100, 300' }}
+mode: restart

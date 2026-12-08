@@ -1,0 +1,95 @@
+﻿alias: Amber Export Battery When Price High
+description: >-
+  Export battery when feed-in price is high and stop at configured SOC,
+  resetting discharge limit on finish. Restarts only once SOC is above the stop
+  SOC plus the SOC hysteresis helper. Only manages the EMS remote while it is in
+  discharging mode, so it never cancels a grid charge.
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.amber_express_home_feed_in_price
+      - sensor.la_electrical_battery_soc
+      - input_number.export_price
+      - input_number.export_price_hysteresis
+      - input_number.export_stop_soc
+      - input_number.export_soc_hysteresis
+      - input_number.export_power_limit
+  - trigger: homeassistant
+    event: start
+actions:
+  - variables:
+      feed_price: '{{ states(''sensor.amber_express_home_feed_in_price'') | float(0) }}'
+      soc: '{{ states(''sensor.la_electrical_battery_soc'') | float(0) }}'
+      start_price: '{{ states(''input_number.export_price'') | float(0.30) }}'
+      hysteresis: '{{ states(''input_number.export_price_hysteresis'') | float(0.02) }}'
+      stop_soc: '{{ states(''input_number.export_stop_soc'') | float(40) }}'
+      soc_hysteresis: '{{ states(''input_number.export_soc_hysteresis'') | float(2) }}'
+      export_limit: '{{ states(''input_number.export_power_limit'') | float(5000) }}'
+      default_limit: 15000
+      stop_price: '{{ start_price - hysteresis }}'
+      start_soc: '{{ stop_soc + soc_hysteresis }}'
+      remote_on: '{{ is_state(''switch.la_sigenstor_1_system_ems_remote'', ''on'') }}'
+      exporting: >-
+        {{ remote_on and
+        is_state('select.la_sigenstor_1_system_ems_remotecontrolmode', 'Command
+        discharging (output from PV first)') }}
+      current_limit: >-
+        {{ states('number.la_sigenstor_1_battery_power_discharge_limit') |
+        float(0) }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ not remote_on and feed_price >= start_price and soc > start_soc
+              }}
+        sequence:
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_discharge_limit
+            data:
+              value: '{{ export_limit }}'
+          - delay:
+              seconds: 1
+          - action: select.select_option
+            target:
+              entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+            data:
+              option: Command discharging (output from PV first)
+          - delay:
+              seconds: 2
+          - action: switch.turn_on
+            target:
+              entity_id: switch.la_sigenstor_1_system_ems_remote
+      - conditions:
+          - condition: template
+            value_template: '{{ exporting and (feed_price < stop_price or soc <= stop_soc) }}'
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.la_sigenstor_1_system_ems_remote
+          - delay:
+              seconds: 2
+          - action: select.select_option
+            target:
+              entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+            data:
+              option: Maximum self-consumption
+          - delay:
+              seconds: 1
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_discharge_limit
+            data:
+              value: '{{ default_limit }}'
+      - conditions:
+          - condition: template
+            value_template: '{{ exporting and current_limit != export_limit }}'
+        sequence:
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_discharge_limit
+            data:
+              value: '{{ export_limit }}'
+mode: queued
+max: 3
+max_exceeded: silent

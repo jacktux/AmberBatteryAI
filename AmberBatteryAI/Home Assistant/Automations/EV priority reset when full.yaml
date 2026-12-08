@@ -1,0 +1,17 @@
+﻿alias: EV priority reset when full
+triggers:
+  - trigger: template
+    value_template: |-
+      {{ states('sensor.garage_ev3_ev_battery_level') | float(0)
+         >= states('number.garage_ev3_ac_charging_limit') | float(100) }}
+conditions:
+  - condition: state
+    entity_id: input_select.ev_charge_priority
+    state: Must Charge
+actions:
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.ev_charge_priority
+    data:
+      option: Nice to Have
+mode: single

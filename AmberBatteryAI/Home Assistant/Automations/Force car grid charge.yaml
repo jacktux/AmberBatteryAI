@@ -1,0 +1,112 @@
+﻿alias: Force car grid charge
+triggers:
+  - trigger: state
+    entity_id: input_boolean.force_car_grid_charge
+    to: 'on'
+    id: start
+  - trigger: state
+    entity_id: input_boolean.force_car_grid_charge
+    to: 'off'
+    id: stop
+  - trigger: template
+    id: target_reached
+    value_template: |-
+      {{ is_state('input_boolean.force_car_grid_charge', 'on')
+         and has_value('sensor.garage_ev3_ev_battery_level')
+         and states('sensor.garage_ev3_ev_battery_level') | float(0)
+             >= states('input_number.force_car_target_soc') | float(100) }}
+  - trigger: state
+    id: car_lost
+    entity_id: sensor.garage_ev3_ev_battery_level
+    to:
+      - unavailable
+      - unknown
+    for: '00:10:00'
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ trigger.id == ''start'' }}'
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.wattpilot_target_current_ui
+            data:
+              value: 20
+          - action: select.select_option
+            target:
+              entity_id: select.wattpilot_phase_switch
+            data:
+              option: Auto
+          - delay: '00:00:10'
+          - action: automation.turn_off
+            target:
+              entity_id:
+                - automation.amber_export_battery_when_price_high
+                - automation.amber_import_battery_when_price_low
+            data:
+              stop_actions: true
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_charge_limit
+            data:
+              value: 0
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_discharge_limit
+            data:
+              value: 0
+          - action: select.select_option
+            target:
+              entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+            data:
+              option: Command charging (consume PV power first)
+          - action: switch.turn_on
+            target:
+              entity_id: switch.la_sigenstor_1_system_ems_remote
+      - conditions:
+          - condition: template
+            value_template: '{{ trigger.id in [''target_reached'', ''car_lost''] }}'
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.force_car_grid_charge
+      - conditions:
+          - condition: template
+            value_template: '{{ trigger.id == ''stop'' }}'
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.wattpilot_target_current_ui
+            data:
+              value: 6
+          - action: select.select_option
+            target:
+              entity_id: select.wattpilot_phase_switch
+            data:
+              option: 1 Phase
+          - delay: '00:00:10'
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_charge_limit
+            data:
+              value: 15000
+          - action: number.set_value
+            target:
+              entity_id: number.la_sigenstor_1_battery_power_discharge_limit
+            data:
+              value: 15000
+          - action: select.select_option
+            target:
+              entity_id: select.la_sigenstor_1_system_ems_remotecontrolmode
+            data:
+              option: Maximum self-consumption
+          - action: switch.turn_off
+            target:
+              entity_id: switch.la_sigenstor_1_system_ems_remote
+          - action: automation.turn_on
+            target:
+              entity_id:
+                - automation.amber_export_battery_when_price_high
+                - automation.amber_import_battery_when_price_low
+mode: restart

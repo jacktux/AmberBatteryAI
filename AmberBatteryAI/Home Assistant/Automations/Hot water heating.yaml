@@ -1,0 +1,77 @@
+﻿alias: Hot water heating
+description: >-
+  Heat between 11:00 and 16:30 to 60°C (minimal) or 80°C (full). Once FULL has
+  reached 80°C today, do not top up again until tomorrow.
+triggers:
+  - trigger: time
+    at: '00:00:00'
+    id: reset
+  - trigger: time
+    at: '11:00:00'
+  - trigger: time
+    at: '16:30:00'
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id: input_select.hot_water_mode
+  - trigger: state
+    entity_id: sensor.la_hot_water_tank_temperature_2
+actions:
+  - if:
+      - condition: trigger
+        id: reset
+    then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.hot_water_reached_80_today
+      - stop: Daily reset
+  - if:
+      - condition: template
+        value_template: |-
+          {{ has_value('sensor.la_hot_water_tank_temperature_2')
+             and states('input_select.hot_water_mode') | lower == 'full'
+             and states('sensor.la_hot_water_tank_temperature_2') | float(0) >= 80 }}
+    then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.hot_water_reached_80_today
+  - variables:
+      mode: '{{ states(''input_select.hot_water_mode'') | lower }}'
+      temp: '{{ states(''sensor.la_hot_water_tank_temperature_2'') | float(0) }}'
+      sensor_ok: '{{ has_value(''sensor.la_hot_water_tank_temperature_2'') }}'
+      full_done: '{{ is_state(''input_boolean.hot_water_reached_80_today'', ''on'') }}'
+  - choose:
+      - conditions:
+          - condition: time
+            after: '10:59:59'
+            before: '16:30:00'
+          - condition: template
+            value_template: |-
+              {{ sensor_ok and ((mode == 'minimal' and temp < 60)
+                 or (mode == 'full' and temp < 80 and not full_done)) }}
+          - condition: state
+            entity_id: switch.la_hot_water_tank_output_1
+            state: 'off'
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.la_hot_water_tank_output_1
+      - conditions:
+          - condition: state
+            entity_id: switch.la_hot_water_tank_output_1
+            state: 'on'
+          - condition: or
+            conditions:
+              - condition: time
+                after: '16:29:59'
+                before: '11:00:00'
+              - condition: template
+                value_template: |-
+                  {{ not sensor_ok or (mode != 'minimal' and mode != 'full')
+                     or (mode == 'minimal' and temp >= 60)
+                     or (mode == 'full' and temp >= 80) }}
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.la_hot_water_tank_output_1
+mode: single

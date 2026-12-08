@@ -1,0 +1,73 @@
+﻿alias: Limit PV export at zero or negative feed-in
+description: Trim PV system limit to PV output minus excess export when feed-in <= 0.
+triggers:
+  - trigger: state
+    entity_id: sensor.amber_express_home_feed_in_price
+  - trigger: state
+    entity_id: sensor.la_electrical_grid_power
+  - trigger: time_pattern
+    seconds: /30
+conditions:
+  - condition: template
+    value_template: |-
+      {{ has_value('sensor.amber_express_home_feed_in_price')
+         and has_value('sensor.la_electrical_grid_power')
+         and has_value('sensor.la_sigenstor1_solar_power')
+         and has_value('number.la_sigenstor_1_pv_power_system_limit') }}
+actions:
+  - variables:
+      limit_entity: number.la_sigenstor_1_pv_power_system_limit
+      remote_switch: switch.la_sigenstor_1_system_ems_remote
+      price: '{{ states(''sensor.amber_express_home_feed_in_price'') | float(1) }}'
+      grid_w: |-
+        {{ states('sensor.la_electrical_grid_power') | float(0)
+           * (1000 if state_attr('sensor.la_electrical_grid_power','unit_of_measurement') == 'kW' else 1) }}
+      pv_w: |-
+        {{ states('sensor.la_sigenstor1_solar_power') | float(0)
+           * (1000 if state_attr('sensor.la_sigenstor1_solar_power','unit_of_measurement') == 'kW' else 1) }}
+      export_w: '{{ -grid_w }}'
+      per_w: >-
+        {{ 0.001 if state_attr(limit_entity, 'unit_of_measurement') == 'kW' else
+        1 }}
+      limit_w: '{{ states(limit_entity) | float(0) / per_w }}'
+      max_w: '{{ state_attr(limit_entity, ''max'') | float(15000 * per_w) / per_w }}'
+      min_w: '{{ state_attr(limit_entity, ''min'') | float(0) / per_w }}'
+      new_w: |-
+        {% if price >= 0.005 %}
+          {{ max_w }}
+        {% elif export_w > 100 %}
+          {{ [[limit_w, pv_w] | min - (export_w - 50), min_w] | max }}
+        {% elif export_w < 30 and limit_w < max_w and pv_w >= limit_w - 100 %}
+          {{ [limit_w + 200, max_w] | min }}
+        {% else %}
+          {{ limit_w }}
+        {% endif %}
+      is_limiting: '{{ (new_w | float) < (max_w | float) }}'
+  - if:
+      - condition: template
+        value_template: '{{ is_limiting and not is_state(remote_switch, ''on'') }}'
+    then:
+      - action: switch.turn_on
+        target:
+          entity_id: '{{ remote_switch }}'
+      - delay:
+          milliseconds: 500
+  - if:
+      - condition: template
+        value_template: '{{ (new_w | float - limit_w) | abs > 50 }}'
+    then:
+      - action: number.set_value
+        target:
+          entity_id: '{{ limit_entity }}'
+        data:
+          value: '{{ (new_w | float * per_w) | round(2) }}'
+  - if:
+      - condition: template
+        value_template: '{{ not is_limiting and not is_state(remote_switch, ''off'') }}'
+    then:
+      - delay:
+          milliseconds: 500
+      - action: switch.turn_off
+        target:
+          entity_id: '{{ remote_switch }}'
+mode: restart
