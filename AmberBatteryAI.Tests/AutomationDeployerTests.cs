@@ -14,13 +14,14 @@ public class AutomationDeployerTests
         public Dictionary<string, string?> Aliases = new();
         public HashSet<string> Entities = new();
         public List<string> Saved = new(), CreatedHelpers = new();
+        public List<AutomationDeployer.HelperSpec> CreatedSpecs = new();
         public int Reloads;
         public Task<JsonNode?> GetAutomationConfigAsync(string id, CancellationToken ct) => Task.FromResult(Configs.GetValueOrDefault(id)?.DeepClone());
         public Task SaveAutomationConfigAsync(string id, JsonNode config, CancellationToken ct) { Saved.Add(id); Configs[id] = config.DeepClone(); return Task.CompletedTask; }
         public Task ReloadAutomationsAsync(CancellationToken ct) { Reloads++; return Task.CompletedTask; }
         public Task<IReadOnlyDictionary<string, string?>> GetAutomationAliasesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string?>>(Aliases);
         public Task<bool> EntityExistsAsync(string entityId, CancellationToken ct) => Task.FromResult(Entities.Contains(entityId));
-        public Task CreateHelperAsync(AutomationDeployer.HelperSpec helper, CancellationToken ct) { CreatedHelpers.Add(helper.EntityId); return Task.CompletedTask; }
+        public Task CreateHelperAsync(AutomationDeployer.HelperSpec helper, CancellationToken ct) { CreatedHelpers.Add(helper.EntityId); CreatedSpecs.Add(helper); return Task.CompletedTask; }
     }
 
     const string Yaml = "alias: Test\ntriggers:\n  - trigger: state\n    entity_id: sensor.la_electrical_battery_soc\n    for: '00:10:00'\nactions:\n  - action: input_number.set_value\n    target:\n      entity_id: input_number.force_car_saved_current\n    data:\n      value: 20\n";
@@ -124,6 +125,31 @@ public class AutomationDeployerTests
         Assert.Equal(1, result.Failed); Assert.Equal(1, result.Created);
         Assert.Equal(["input_number.export_price"], result.MissingHelpers);
         Assert.Empty(api.CreatedHelpers);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PvOverrideHelperIsCreatedOnlyWhenMissing(bool exists)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "AmberBatteryAI", "Home Assistant"))) dir = dir.Parent;
+        var yaml = File.ReadAllText(Path.Combine(dir!.FullName, "AmberBatteryAI", "Home Assistant", "Automations", "Limit PV export at zero or negative feed-in.yaml"));
+        var api = new FakeApi();
+        const string helper = "input_boolean.pv_export_limit_override";
+        if (exists) api.Entities.Add(helper);
+        var result = await Run(api, new Dictionary<string, string>(), yaml);
+        Assert.DoesNotContain(helper, result.MissingHelpers);
+        if (exists)
+            Assert.DoesNotContain(helper, api.CreatedHelpers);
+        else
+        {
+            var spec = Assert.Single(api.CreatedSpecs, s => s.EntityId == helper);
+            Assert.Equal("PV export limit override", (string?)spec.Settings["name"]);
+            Assert.Equal("mdi:solar-power", (string?)spec.Settings["icon"]);
+            Assert.False(spec.Settings.ContainsKey("initial"));
+            Assert.Contains(helper, result.CreatedHelpers);
+        }
     }
 
     [Fact]

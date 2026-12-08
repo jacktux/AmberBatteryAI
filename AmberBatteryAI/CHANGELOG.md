@@ -1,12 +1,17 @@
 # Changelog
 
+## 1.27.2
+
+### Fixed
+- When `deploy_automations` is enabled, deployment creates the optional `input_boolean.pv_export_limit_override` if missing, without changing an existing helper. A new helper starts off and Home Assistant restores its state on later restarts. A missing, unknown or unavailable override remains off for the limiter; the optional Wattpilot sensor is also ignored when missing or unavailable.
+
 ## 1.27.1
 
 ### Fixed
 - The PV export limiter releases the system limit immediately while the Wattpilot is charging above 200 W, so a large EV load does not wait for a slow ramp. It also raises a saturated limit by 200-2000 W every 30 seconds in proportion to grid import, while retaining the price and export hysteresis.
 
 ### Notes
-- The limiter's optional `input_boolean.pv_export_limit_override` releases the limit whenever it is on; create it in Home Assistant if a manual bypass is wanted. It is not required, although automatic deployment logs missing helpers. The optional EV power sensor defaults to `sensor.wattpilot_charging_power`; change the variable and matching state trigger in the automation for another sensor, or use `automation_entity_overrides` when deploying bundled automations. To disable EV detection, remove the trigger and set the variable to an empty string. Missing or unavailable sensors do not activate the bypass. The bypass may allow paid negative-price exports while active.
+- The limiter's optional `input_boolean.pv_export_limit_override` releases the limit whenever it is on; create it in Home Assistant if a manual bypass is wanted. It is not required. The optional EV power sensor defaults to `sensor.wattpilot_charging_power`; change the variable and matching state trigger in the automation for another sensor, or use `automation_entity_overrides` when deploying bundled automations. To disable EV detection, remove the trigger and set the variable to an empty string. Missing or unavailable sensors do not activate the bypass. The bypass may allow paid negative-price exports while active.
 
 ## 1.27.0
 

@@ -38,6 +38,7 @@ public static class AutomationDeployer
     [
         new("input_boolean.force_car_grid_charge", new JsonObject { ["name"] = "Force car grid charge" }),
         new("input_boolean.hot_water_reached_80_today", new JsonObject { ["name"] = "Hot water reached 80 today" }),
+        new("input_boolean.pv_export_limit_override", new JsonObject { ["name"] = "PV export limit override", ["icon"] = "mdi:solar-power" }),
         new("input_number.force_car_saved_current", new JsonObject
         {
             ["name"] = "Force car saved current", ["min"] = 0, ["max"] = 32, ["step"] = 1, ["mode"] = "box", ["unit_of_measurement"] = "A",
