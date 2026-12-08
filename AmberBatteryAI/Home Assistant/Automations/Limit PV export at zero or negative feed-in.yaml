@@ -4,20 +4,37 @@ description: >-
   (limiting is released only once feed-in reaches 0.02, to avoid toggling). Only
   touches the EMS remote while the control mode is Maximum self-consumption, so
   it never cancels or blocks an export, import or forced car grid charge.
+  Charging above 200 W or the optional input_boolean.pv_export_limit_override
+  releases the limit. To use another EV sensor (or disable it with an empty
+  value), change ev_power_entity below and the matching state trigger.
+variables:
+  ev_power_entity: sensor.wattpilot_charging_power
+  ev_power_w: |-
+    {{ states(ev_power_entity) | float(0)
+       * (1000 if state_attr(ev_power_entity, 'unit_of_measurement') == 'kW' else 1)
+       if ev_power_entity and has_value(ev_power_entity) else 0 }}
+  override: >-
+    {{ is_state('input_boolean.pv_export_limit_override', 'on') or ev_power_w | float(0) > 200 }}
 triggers:
   - trigger: state
     entity_id: sensor.amber_express_home_feed_in_price
   - trigger: state
     entity_id: sensor.la_electrical_grid_power
+  - trigger: state
+    entity_id: sensor.wattpilot_charging_power
+  - trigger: state
+    entity_id: input_boolean.pv_export_limit_override
   - trigger: time_pattern
     seconds: /30
+    id: ramp
 conditions:
   - condition: template
     value_template: |-
-      {{ has_value('sensor.amber_express_home_feed_in_price')
-         and has_value('sensor.la_electrical_grid_power')
-         and has_value('sensor.la_sigenstor1_solar_power')
-         and has_value('number.la_sigenstor_1_pv_power_system_limit') }}
+      {{ has_value('number.la_sigenstor_1_pv_power_system_limit')
+         and (override or
+              (has_value('sensor.amber_express_home_feed_in_price')
+               and has_value('sensor.la_electrical_grid_power')
+               and has_value('sensor.la_sigenstor1_solar_power'))) }}
 actions:
   - variables:
       limit_entity: number.la_sigenstor_1_pv_power_system_limit
@@ -41,12 +58,12 @@ actions:
       min_w: '{{ state_attr(limit_entity, ''min'') | float(0) / per_w }}'
       was_limiting: '{{ limit_w < max_w }}'
       new_w: |-
-        {% if price >= 0.02 or (price >= 0.005 and not was_limiting) %}
+        {% if override or price >= 0.02 or (price >= 0.005 and not was_limiting) %}
           {{ max_w }}
         {% elif export_w > 100 %}
           {{ [[limit_w, pv_w] | min - (export_w - 50), min_w] | max }}
-        {% elif export_w < 30 and limit_w < max_w and pv_w >= limit_w - 100 %}
-          {{ [limit_w + 200, max_w] | min }}
+        {% elif trigger.id == 'ramp' and export_w < 30 and limit_w < max_w and pv_w >= limit_w - 100 %}
+          {{ [limit_w + [200, [2000, (grid_w + 200) / 2] | min] | max, max_w] | min }}
         {% else %}
           {{ limit_w }}
         {% endif %}
@@ -62,7 +79,7 @@ actions:
           milliseconds: 500
   - if:
       - condition: template
-        value_template: '{{ (new_w | float - limit_w) | abs > 50 }}'
+        value_template: '{{ (new_w | float - limit_w) | abs > (0 if override else 50) }}'
     then:
       - action: number.set_value
         target:
