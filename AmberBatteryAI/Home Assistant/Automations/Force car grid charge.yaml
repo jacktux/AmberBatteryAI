@@ -1,4 +1,9 @@
 ﻿alias: Force car grid charge
+description: >-
+  Requires helpers input_number.force_car_saved_current (min 0, max 32) and
+  input_text.force_car_saved_phase, which remember the Wattpilot current and
+  phase mode while a force is active so they are restored on stop (6 A / 1 Phase
+  if nothing was saved).
 triggers:
   - trigger: state
     entity_id: input_boolean.force_car_grid_charge
@@ -22,12 +27,35 @@ triggers:
       - unavailable
       - unknown
     for: '00:10:00'
+  - trigger: homeassistant
+    event: start
+    id: ha_start
 actions:
   - choose:
       - conditions:
           - condition: template
-            value_template: '{{ trigger.id == ''start'' }}'
+            value_template: '{{ trigger.id == ''start'' or (trigger.id == ''ha_start'' and is_state(''input_boolean.force_car_grid_charge'', ''on'')) }}'
         sequence:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states('input_number.force_car_saved_current') | float(0) <= 0
+                     and states('input_text.force_car_saved_phase') in ['', 'unknown', 'unavailable'] }}
+            then:
+              - action: input_number.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_number.force_car_saved_current
+                data:
+                  value: '{{ states(''input_number.wattpilot_target_current_ui'') | float(6) }}'
+              - action: input_text.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_text.force_car_saved_phase
+                data:
+                  value: >-
+                    {{ states('select.wattpilot_phase_switch')
+                       if has_value('select.wattpilot_phase_switch') else '' }}
           - action: input_number.set_value
             target:
               entity_id: input_number.wattpilot_target_current_ui
@@ -79,12 +107,28 @@ actions:
             target:
               entity_id: input_number.wattpilot_target_current_ui
             data:
-              value: 6
+              value: >-
+                {{ [states('input_number.force_car_saved_current') | float(0), 6]
+                   | select('>', 0) | first }}
           - action: select.select_option
             target:
               entity_id: select.wattpilot_phase_switch
             data:
-              option: 1 Phase
+              option: >-
+                {% set p = states('input_text.force_car_saved_phase') %}
+                {{ p if p in state_attr('select.wattpilot_phase_switch', 'options') | default([], true) else '1 Phase' }}
+          - action: input_number.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_number.force_car_saved_current
+            data:
+              value: 0
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_text.force_car_saved_phase
+            data:
+              value: ''
           - delay: '00:00:10'
           - action: number.set_value
             target:
@@ -104,6 +148,15 @@ actions:
           - action: switch.turn_off
             target:
               entity_id: switch.la_sigenstor_1_system_ems_remote
+          - action: automation.turn_on
+            target:
+              entity_id:
+                - automation.amber_export_battery_when_price_high
+                - automation.amber_import_battery_when_price_low
+      - conditions:
+          - condition: template
+            value_template: '{{ trigger.id == ''ha_start'' }}'
+        sequence:
           - action: automation.turn_on
             target:
               entity_id:

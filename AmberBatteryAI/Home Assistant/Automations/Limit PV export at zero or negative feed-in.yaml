@@ -1,6 +1,7 @@
 ﻿alias: Limit PV export at zero or negative feed-in
 description: >-
-  Trim PV system limit to PV output minus excess export when feed-in <= 0. Only
+  Trim PV system limit to PV output minus excess export when feed-in < 0.005
+  (limiting is released only once feed-in reaches 0.02, to avoid toggling). Only
   touches the EMS remote while the control mode is Maximum self-consumption, so
   it never cancels or blocks an export, import or forced car grid charge.
 triggers:
@@ -38,8 +39,9 @@ actions:
       limit_w: '{{ states(limit_entity) | float(0) / per_w }}'
       max_w: '{{ state_attr(limit_entity, ''max'') | float(15000 * per_w) / per_w }}'
       min_w: '{{ state_attr(limit_entity, ''min'') | float(0) / per_w }}'
+      was_limiting: '{{ limit_w < max_w }}'
       new_w: |-
-        {% if price >= 0.005 %}
+        {% if price >= 0.02 or (price >= 0.005 and not was_limiting) %}
           {{ max_w }}
         {% elif export_w > 100 %}
           {{ [[limit_w, pv_w] | min - (export_w - 50), min_w] | max }}
