@@ -251,3 +251,9 @@ configuration:
   ev_plenty_points:
     name: "EV plenty points"
     description: "SOC points above the conserve target that count as plenty of battery."
+  deploy_automations:
+    name: "Deploy automations on start"
+    description: "On each start, create or update the bundled Home Assistant automations (IDs set in the bundled files) through the HA API and reload automations. Off by default. Missing helpers are created when known, otherwise logged."
+  automation_entity_overrides:
+    name: "Automation entity overrides"
+    description: "Replace entity IDs inside the deployed automations, as old.entity=new.entity pairs separated by commas, e.g. number.la_sigenstor_1_pv_power_system_limit=number.my_inverter_pv_limit. Entities that have an add-on option (battery SOC, prices, solar power, hot water, car) follow that option automatically."

@@ -1,4 +1,5 @@
-﻿alias: Trigger Amber Battery AI on Price Spike
+﻿id: '1794542713464'
+alias: Trigger Amber Battery AI on Price Spike
 description: >-
   Immediately triggers an AI optimization cycle when a wholesale price spike
   begins.

@@ -1,12 +1,20 @@
 # Changelog
 
-## 1.26.1
+## 1.27.1
 
 ### Fixed
 - The PV export limiter releases the system limit immediately while the Wattpilot is charging above 200 W, so a large EV load does not wait for a slow ramp. It also raises a saturated limit by 200-2000 W every 30 seconds in proportion to grid import, while retaining the price and export hysteresis.
 
 ### Notes
-- The limiter's optional `input_boolean.pv_export_limit_override` releases the limit whenever it is on; create it in Home Assistant if a manual bypass is wanted. It is not required. The optional EV power sensor defaults to `sensor.wattpilot_charging_power`; change the variable and matching state trigger in the automation for another sensor, or remove the trigger and set the variable to an empty string to disable EV detection. Missing or unavailable sensors do not activate the bypass. The bypass may allow paid negative-price exports while active.
+- The limiter's optional `input_boolean.pv_export_limit_override` releases the limit whenever it is on; create it in Home Assistant if a manual bypass is wanted. It is not required, although automatic deployment logs missing helpers. The optional EV power sensor defaults to `sensor.wattpilot_charging_power`; change the variable and matching state trigger in the automation for another sensor, or use `automation_entity_overrides` when deploying bundled automations. To disable EV detection, remove the trigger and set the variable to an empty string. Missing or unavailable sensors do not activate the bypass. The bypass may allow paid negative-price exports while active.
+
+## 1.27.0
+
+### Added
+- `deploy_automations` (off by default): on every start the add-on pushes the automations bundled in the add-on (`Home Assistant/Automations`) to Home Assistant through the config API and calls `automation.reload`. Only the automations whose IDs are in the bundled files are created or changed: each file carries the `id` of its automation, so the existing automations with those IDs are updated in place (a file without an `id` would get `amber_battery_ai_<file name>`). A change is made only when the bundled version differs from what is in Home Assistant, and an automation you edited in Home Assistant is left alone until the bundled file changes in a later add-on version. If an automation with the same name but a different ID already exists it is not duplicated: it is skipped and logged, delete or rename it to let the add-on manage it.
+- Helpers: the Force car helpers (`input_boolean.force_car_grid_charge`, `input_number.force_car_saved_current`, `input_text.force_car_saved_phase`) and `input_boolean.hot_water_reached_80_today` are created when missing. Any other helper the automations use and that does not exist is listed in the log as missing, nothing is guessed for them.
+- `automation_entity_overrides`: `old.entity=new.entity` pairs (comma separated) that rewrite entity IDs in the deployed automations. Entities that already have an add-on option (battery SOC, general and feed-in price, grid power, solar power, hot water tank temperature and mode, car SOC, charge limit and priority) follow that option automatically. The rest (the `la_sigenstor_1_*` inverter entities, `switch.la_hot_water_tank_output_1`, Wattpilot entities) need an override if yours are named differently.
+- Deployment errors are logged and never stop the optimizer.
 
 ## 1.26.0
 
