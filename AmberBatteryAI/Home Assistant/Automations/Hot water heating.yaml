@@ -1,4 +1,5 @@
-﻿alias: Hot water heating
+﻿id: '1794695772290'
+alias: Hot water heating
 description: >-
   Heat between 11:00 and 16:30 to 60°C (minimal) or 80°C (full). Once FULL has
   reached 80°C today, do not top up again until tomorrow.

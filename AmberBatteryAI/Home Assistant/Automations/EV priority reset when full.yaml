@@ -1,4 +1,5 @@
-﻿alias: EV priority reset when full
+﻿id: '1795056718286'
+alias: EV priority reset when full
 triggers:
   - trigger: template
     value_template: |-

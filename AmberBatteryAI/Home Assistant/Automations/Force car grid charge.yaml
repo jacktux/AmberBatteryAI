@@ -1,4 +1,5 @@
-﻿alias: Force car grid charge
+﻿id: '1795554876932'
+alias: Force car grid charge
 description: >-
   Requires helpers input_number.force_car_saved_current (min 0, max 32) and
   input_text.force_car_saved_phase, which remember the Wattpilot current and

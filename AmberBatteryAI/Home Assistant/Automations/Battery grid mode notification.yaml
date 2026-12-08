@@ -1,4 +1,5 @@
-﻿alias: Battery grid mode notification
+﻿id: '1794984389428'
+alias: Battery grid mode notification
 description: Notify phone and watch when the battery starts or stops exporting or importing
 triggers:
   - trigger: state

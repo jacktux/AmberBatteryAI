@@ -1,4 +1,5 @@
-﻿alias: Limit PV export at zero or negative feed-in
+﻿id: '1794972289344'
+alias: Limit PV export at zero or negative feed-in
 description: >-
   Trim PV system limit to PV output minus excess export when feed-in < 0.005
   (limiting is released only once feed-in reaches 0.02, to avoid toggling). Only

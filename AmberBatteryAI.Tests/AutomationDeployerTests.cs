@@ -36,7 +36,8 @@ public class AutomationDeployerTests
     public void YamlScalarsKeepTheirTypes()
     {
         var json = AutomationDeployer.ToAutomationJson("\uFEFFid: x\nalias: A\nn: 20\nf: 0.5\nb: true\nq: '20'\nt: '00:10:00'\n", "amber_battery_ai_a");
-        Assert.Equal("amber_battery_ai_a", (string?)json["id"]);
+        Assert.Equal("x", (string?)json["id"]);
+        Assert.Equal("amber_battery_ai_a", (string?)AutomationDeployer.ToAutomationJson("alias: A\n", "amber_battery_ai_a")["id"]);
         Assert.Equal(20, (long)json["n"]!);
         Assert.Equal(0.5, (double)json["f"]!);
         Assert.True((bool)json["b"]!);
@@ -98,6 +99,15 @@ public class AutomationDeployerTests
     }
 
     [Fact]
+    public async Task AdoptsExistingAutomationWhenFileCarriesItsId()
+    {
+        var api = new FakeApi { Aliases = { ["Test"] = "1793841682133" } };
+        api.Configs["1793841682133"] = new JsonObject { ["id"] = "1793841682133", ["alias"] = "Test", ["actions"] = new JsonArray() };
+        var result = await Run(api, new Dictionary<string, string>(), "id: '1793841682133'\n" + Yaml);
+        Assert.Equal(1, result.Updated); Assert.Equal(["1793841682133"], api.Saved);
+    }
+
+    [Fact]
     public async Task DoesNotDuplicateAnUnmanagedAutomationWithTheSameName()
     {
         var api = new FakeApi { Aliases = { ["Test"] = "1700000000000" } };
@@ -129,6 +139,6 @@ public class AutomationDeployerTests
             Assert.False(string.IsNullOrEmpty((string?)json["alias"]), f);
             Assert.NotNull(json["triggers"]); Assert.NotNull(json["actions"]);
         }
-        Assert.Equal(files.Length, files.Select(AutomationDeployer.AutomationId).Distinct().Count());
+        Assert.Equal(files.Length, files.Select(f => (string?)AutomationDeployer.ToAutomationJson(File.ReadAllText(f), AutomationDeployer.AutomationId(f))["id"]).Distinct().Count());
     }
 }

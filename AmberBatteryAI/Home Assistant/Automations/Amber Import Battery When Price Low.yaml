@@ -1,4 +1,5 @@
-﻿alias: Amber Import Battery When Price Low
+﻿id: '1794522715402'
+alias: Amber Import Battery When Price Low
 description: >-
   Import power to battery when general price is low and stop at configured SOC,
   resetting charge limit on finish. Restarts only once SOC is below the stop SOC

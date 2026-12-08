@@ -21,7 +21,7 @@ public interface IHaAutomationApi
 
 /// <summary>
 /// Pushes the bundled Home Assistant automations (AmberBatteryAI/Home Assistant/Automations) to Home Assistant.
-/// Only automations with the add-on's own ID prefix are ever created or changed. Pure parts are static and tested.
+/// Only the IDs in the bundled files (or the add-on's own ID prefix for files without one) are ever created or changed. Pure parts are static and tested.
 /// </summary>
 public static class AutomationDeployer
 {
@@ -114,13 +114,15 @@ public static class AutomationDeployer
             .Where(v => !ServiceNames.Contains(v[(v.IndexOf('.') + 1)..])).Distinct().OrderBy(v => v, StringComparer.Ordinal).ToList();
 
     /// <summary>YAML to the JSON the HA config API takes. Plain scalars become bool/number/null, quoted ones stay strings.</summary>
-    public static JsonObject ToAutomationJson(string yaml, string id)
+    public static JsonObject ToAutomationJson(string yaml, string fallbackId)
     {
         var stream = new YamlStream();
         stream.Load(new StringReader(yaml.TrimStart('\uFEFF')));
         if (stream.Documents.Count != 1 || ToJson(stream.Documents[0].RootNode) is not JsonObject obj)
             throw new InvalidDataException("automation YAML must be a single mapping");
-        var result = new JsonObject { ["id"] = id };
+        // The file's own id wins so existing automations are adopted; the prefixed fallback is for files without one.
+        var fileId = obj["id"]?.ToString();
+        var result = new JsonObject { ["id"] = string.IsNullOrWhiteSpace(fileId) ? fallbackId : fileId };
         foreach (var (k, v) in obj.ToList())
         {
             obj.Remove(k);
@@ -204,11 +206,11 @@ public static class AutomationDeployer
         var prepared = new List<(string Id, string FileName, string Yaml, JsonObject Json)>();
         foreach (var (file, raw) in files)
         {
-            var id = AutomationId(file);
             try
             {
                 var yaml = ApplyEntityMap(raw, entityMap);
-                prepared.Add((id, file, yaml, ToAutomationJson(yaml, id)));
+                var json = ToAutomationJson(yaml, AutomationId(file));
+                prepared.Add((json["id"]!.GetValue<string>(), file, yaml, json));
             }
             catch (Exception ex)
             {
