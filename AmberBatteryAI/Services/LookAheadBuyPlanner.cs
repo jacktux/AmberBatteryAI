@@ -46,6 +46,17 @@ public static class LookAheadBuyPlanner
 
     private record Bucket(DateTime Start, double Price);
 
+    /// <summary>
+    /// The part of the car's need the look-ahead buy may count: only Must Charge, only what today's spare solar and the battery
+    /// above the floor cannot cover, and nothing while the car is already charging (it is taking solar now).
+    /// </summary>
+    public static double CarShareKwh(double? carNeedKwh, EvPriority priority, double? evPowerW, double netSolarKwhUntil18, double storedKwh, double floorKwh) =>
+        priority == EvPriority.MustCharge && !(evPowerW is > CarChargingW)
+            ? GridBuyPlanner.CarShortfallKwh(carNeedKwh, priority, netSolarKwhUntil18, storedKwh, floorKwh)
+            : 0;
+
+    public const double CarChargingW = 200;
+
     public static LookAheadBuyResult Plan(LookAheadBuyInput i)
     {
         LookAheadBuyResult No(string reason, double need = 0, DateTime? next = null) => new(GridBuyPlan.No(reason), next, need);
@@ -77,7 +88,8 @@ public static class LookAheadBuyPlanner
         double shortfall2 = day2Slots.Count == 0 ? 0 : Math.Max(0, required18 - energy18);
 
         double roomKwh = Math.Max(0, i.CapacityKwh * Math.Clamp(i.MaxImportStopSoc, 0, 100) / 100 - stored);
-        double need1 = Math.Min(shortfall1 + Math.Max(0, i.CarShortKwh), roomKwh);
+        double need1Raw = shortfall1 + Math.Max(0, i.CarShortKwh);
+        double need1 = Math.Min(need1Raw, roomKwh);
         double need2 = Math.Min(shortfall2, Math.Max(0, i.CapacityKwh - energy18));
         double need = need1 + need2;
         string needText = $"{K(shortfall1)} kWh for tonight" + (i.CarShortKwh > 0 ? $", {K(i.CarShortKwh)} kWh for the car" : "") +
@@ -165,7 +177,10 @@ public static class LookAheadBuyPlanner
         if (i.SocPercent >= maxStop - GridBuyPlanner.MinRoomPoints)
             return No($"look-ahead buy: need {K(need)} kWh but the battery is already at its import limit", need, next);
 
-        double targetSoc = Math.Min(maxStop, Math.Round(Math.Max(i.SocPercent + buyKwh / i.CapacityKwh * 100 + GridBuyPlanner.MarginPoints, i.SocPercent + 4), 0));
+        // Stored energy plus the remaining need is the same on every run for one shortfall (solar-driven SOC rises shrink the need by the same amount), so cap the stop SOC there instead of letting it creep up (today's need first; tomorrow night's only when today has none).
+        double needTotal = need1Raw > 0.05 ? need1Raw : shortfall2;
+        double levelSoc = (stored + needTotal) / i.CapacityKwh * 100 + GridBuyPlanner.MarginPoints;
+        double targetSoc = Math.Min(maxStop, Math.Round(Math.Min(Math.Max(i.SocPercent + buyKwh / i.CapacityKwh * 100 + GridBuyPlanner.MarginPoints, i.SocPercent + 4), Math.Max(levelSoc, i.SocPercent + 1)), 0));
         double price = Math.Min(i.MaxImportPrice, Up(Math.Max(windowMaxPrice, buy)));
         return new LookAheadBuyResult(
             new GridBuyPlan(true, price, targetSoc, need, $"look-ahead buy: need {K(need)} kWh ({needText}); buying now at ${P(buy)} (chosen slots {windowText}) to {K(targetSoc)}%{unmetText}"),

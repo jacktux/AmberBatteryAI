@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.27.3 (2026-12-09)
+
+### Fixed
+- Look-ahead grid buy no longer buys for the car when solar can do it. Only Must Charge counts a car share, and only the part today's spare solar and the battery above the floor cannot cover; Nice to Have and Charge when you can add nothing.
+- No car share is counted while the car is already charging (above 200 W). Buying for tonight's or tomorrow night's floor shortfall is unchanged.
+- The look-ahead import stop SOC no longer creeps up between runs for the same shortfall: it is capped at the stored energy plus the remaining need, which stays constant as solar raises the SOC.
+
 ## 1.27.2
 
 ### Fixed

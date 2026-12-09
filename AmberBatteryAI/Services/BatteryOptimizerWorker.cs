@@ -461,7 +461,7 @@ public class BatteryOptimizerWorker(
                     double.TryParse(currentImportState, NumberStyles.Float, CultureInfo.InvariantCulture, out double buyNowLook) ? buyNowLook : null,
                     stretchImportPrice, maxImportPriceOpt, config.GetValue("Optimizer:MaxImportStopSoc", 100.0),
                     config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0) / 1000.0, config.GetValue("Optimizer:LookAheadBuyTolerance", 0.01),
-                    GridBuyPlanner.CarShortfallKwh(car.NeedKwh, car.Priority, netSolarNow, socNow / 100 * batteryCapacityKwh, floorKwhValue)));
+                    LookAheadBuyPlanner.CarShareKwh(car.NeedKwh, car.Priority, telemetrySample.EvPowerW, netSolarNow, socNow / 100 * batteryCapacityKwh, floorKwhValue)));
                 if (!gridBuyPlan.Buy) gridBuyPlan = look.Plan;
                 state.SetNextBuyWindow(look.NextWindowStart is DateTime ws ? new DateTimeOffset(ws, TimeZoneInfo.Local.GetUtcOffset(ws)) : null);
             }

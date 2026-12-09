@@ -126,4 +126,32 @@ public class LookAheadBuyPlannerTests
         var r = LookAheadBuyPlanner.Plan(In(soc: 98, floor: 16, tomorrowKw: 0));
         Assert.True(r.NeedKwh <= 40 * 0.02 + 0.01, $"need {r.NeedKwh}");
     }
+
+    [Theory]
+    [InlineData(EvPriority.NiceToHave, null, 0)]
+    [InlineData(EvPriority.WhenYouCan, null, 0)]
+    [InlineData(EvPriority.MustCharge, 3700.0, 0)]
+    [InlineData(EvPriority.MustCharge, null, 14.8)]
+    public void CarShareOnlyCountsMustChargeWhileNotCharging(EvPriority priority, double? evW, double expected) =>
+        Assert.Equal(expected, LookAheadBuyPlanner.CarShareKwh(44.5, priority, evW, 29.7, 20, 20), 3);
+
+    [Fact]
+    public void CarShareIsOnlyWhatSolarAndBatteryCannotCover() =>
+        Assert.Equal(0, LookAheadBuyPlanner.CarShareKwh(30, EvPriority.MustCharge, 0, 29.7, 24, 20), 3);
+
+    [Fact]
+    public void StopSocDoesNotRatchetAsSolarRaisesSoc()
+    {
+        var prices = Prices(basePrice: 0.30, todayCheap: 0.05);
+        var now = Now.Date.AddHours(12);
+        var live = prices.Where(p => p.Time.LocalDateTime + TimeSpan.FromMinutes(30) > now).ToList();
+        // Same 8 kWh car shortfall at the level it is bought to; each run SOC is higher but the car share shrinks one for one.
+        double[] stops = new[] { 40.0, 45.0, 50.0 }.Select(soc =>
+        {
+            var r = LookAheadBuyPlanner.Plan(In(soc: soc, now: now, buyNow: 0.05, prices: live, carShort: Math.Max(0, 8 - Math.Max(0, soc / 100 * 40 - 16))));
+            return r.Plan.Buy ? r.Plan.TargetSocPercent : double.NaN;
+        }).Where(v => !double.IsNaN(v)).ToArray();
+        for (int k = 1; k < stops.Length; k++) Assert.True(stops[k] <= stops[k - 1] + 0.5, string.Join(",", stops));
+        Assert.Equal(3, stops.Length);
+    }
 }
