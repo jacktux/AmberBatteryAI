@@ -66,6 +66,8 @@ if [ -f "$OPTIONS_FILE" ]; then
   export Optimizer__PeakResellEnabled=$(jq -r 'if .peak_resell_enabled == null then false else .peak_resell_enabled end' "$OPTIONS_FILE")
   export Optimizer__PeakResellDegradation=$(jq -r '.peak_resell_degradation // 0.05' "$OPTIONS_FILE")
   export Optimizer__PeakResellMinMargin=$(jq -r '.peak_resell_min_margin // 0.01' "$OPTIONS_FILE")
+  export Optimizer__PeakPaceEnabled=$(jq -r 'if .peak_pace_enabled == null then false else .peak_pace_enabled end' "$OPTIONS_FILE")
+  export Optimizer__PeakPaceEndMarginMinutes=$(jq -r '.peak_pace_end_margin_minutes // 10' "$OPTIONS_FILE")
   export Optimizer__RefillKeepEnabled=$(jq -r 'if .refill_keep_enabled == null then false else .refill_keep_enabled end' "$OPTIONS_FILE")
   export Optimizer__LoadAutoEnabled=$(jq -r 'if .load_auto_enabled == null then false else .load_auto_enabled end' "$OPTIONS_FILE")
   export Optimizer__ExportStopMarginPoints=$(jq -r '.export_stop_margin_points // 2' "$OPTIONS_FILE")

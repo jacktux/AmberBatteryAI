@@ -686,6 +686,22 @@ public class BatteryOptimizerWorker(
             decision = decision with { ExportPowerLimit = suggestedLimit };
         }
 
+        // Peak pace: inside the premium window, slow the discharge so the surplus lasts until just before the window ends. A spike still sells flat out.
+        string peakPaceText = "";
+        if (peakSettings.PaceEnabled && !feedInSpike && double.TryParse(surplusKwh, NumberStyles.Float, CultureInfo.InvariantCulture, out double paceSurplus))
+        {
+            var pace = PeakPrep.PaceLimit(DateTime.Now, peakSettings, paceSurplus, homeLoadWatts, ExportPricePlanner.MinExportWatts);
+            if (pace is not null)
+            {
+                peakPaceText = pace.Text;
+                if (pace.LimitWatts < decision.ExportPowerLimit)
+                {
+                    overrides.Add($"export_power_limit {F(decision.ExportPowerLimit)} -> {pace.LimitWatts} (peak pace: {pace.Text})");
+                    decision = decision with { ExportPowerLimit = pace.LimitWatts };
+                }
+            }
+        }
+
         // While the look-ahead says HOLD the export price (set above) is above the live price, and the mode must not
         // be DISCHARGE, so the export automation cannot discharge early.
         if (lookAheadHold && string.Equals(decision.Mode?.Trim(), "DISCHARGE", StringComparison.OrdinalIgnoreCase))
@@ -820,6 +836,7 @@ public class BatteryOptimizerWorker(
 
         _pending = entry = entry with
         {
+            Computed = entry.Computed is null || peakPaceText.Length == 0 ? entry.Computed : entry.Computed with { PeakPace = peakPaceText },
             Overrides = overrides,
             AiLevers = authority == AiAuthority.Off ? null : BuildLeverLog(authority, aiLevers, leverResult, leverApplied, spikeApplied, leverEnvelope, codeStopSoc, safeExportPrice, safeExportStopSoc, safeExportLimit),
             Applied = new DecisionApplied

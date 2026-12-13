@@ -18,7 +18,7 @@ public static class PeakPrep
     public const double HoldMarginDollars = 0.02;
 
     public record Settings(bool Enabled, double StartHour, double EndHour, bool WeekdaysOnly, int MonthFrom, int MonthTo,
-        bool ResellEnabled, double Degradation, double MinMargin)
+        bool ResellEnabled, double Degradation, double MinMargin, bool PaceEnabled = false, double PaceEndMarginMinutes = 10)
     {
         public static Settings From(IConfiguration c) => new(
             c.GetValue("Optimizer:PeakPrepEnabled", false),
@@ -29,9 +29,36 @@ public static class PeakPrep
             c.GetValue("Optimizer:PeakMonthsTo", 3),
             c.GetValue("Optimizer:PeakResellEnabled", false),
             Math.Max(0, c.GetValue("Optimizer:PeakResellDegradation", 0.05)),
-            Math.Max(0, c.GetValue("Optimizer:PeakResellMinMargin", 0.01)));
+            Math.Max(0, c.GetValue("Optimizer:PeakResellMinMargin", 0.01)),
+            c.GetValue("Optimizer:PeakPaceEnabled", false),
+            Math.Clamp(c.GetValue("Optimizer:PeakPaceEndMarginMinutes", 10.0), 0, 60));
 
         public bool Usable => Enabled && EndHour > StartHour;
+    }
+
+    public record Pace(int LimitWatts, string Text);
+
+    /// <summary>
+    /// Inside the premium window, the battery discharge limit that makes the surplus above the floor last until a few minutes
+    /// before the window ends (so the battery reaches the floor just before then instead of being emptied early). Returns null
+    /// when pacing does not apply: off, outside the window, in the last minutes, or nothing to sell. Pacing only lowers a
+    /// limit; the caller never raises one with it. The limit covers the export plus the house load, like the export ramp.
+    /// </summary>
+    public static Pace? PaceLimit(DateTime now, Settings s, double surplusKwh, double? homeLoadWatts, double minWatts)
+    {
+        if (!s.Usable || !s.PaceEnabled || !IsActiveDay(now, s) || surplusKwh <= 0.2) return null;
+        var start = now.Date.AddHours(s.StartHour);
+        var end = now.Date.AddHours(s.EndHour);
+        if (now < start || now >= end) return null;
+
+        var target = end.AddMinutes(-s.PaceEndMarginMinutes);
+        double hoursLeft = (target - now).TotalHours;
+        if (hoursLeft < 10.0 / 60) return null;
+
+        double exportKw = surplusKwh * 0.95 / hoursLeft;
+        double load = homeLoadWatts is double h && double.IsFinite(h) ? Math.Max(0, h) : 0;
+        int limit = (int)Math.Round(Math.Max(minWatts, exportKw * 1000 + load) / 100.0) * 100;
+        return new Pace(limit, $"pacing the discharge limit to {limit} W so {surplusKwh.ToString("0.#", CultureInfo.InvariantCulture)} kWh above the floor lasts until {target:HH:mm}");
     }
 
     public static bool IsActiveDay(DateTime date, Settings s)

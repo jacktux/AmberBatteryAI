@@ -182,6 +182,12 @@ configuration:
   forecast_bias_adjust_enabled:
     name: "Discount later prices by forecast bias"
     description: "Lower later feed-in forecast prices by the measured average overshoot for their distance, so the add-on holds for a forecast peak only when it is still better after that overshoot."
+  peak_pace_enabled:
+    name: "Peak pace"
+    description: "Inside the premium sell window, slow the discharge so the battery's surplus above the floor lasts until just before the window ends, instead of selling it all early. Selling still only starts when the price reaches the export price; a spike above $1.00 still sells at full power."
+  peak_pace_end_margin_minutes:
+    name: "Peak pace end margin (minutes)"
+    description: "Aim to reach the floor this many minutes before the premium window ends (10 = 19:50 for a window ending at 20:00)."
   peak_resell_min_margin:
     name: "Peak resell minimum margin ($/kWh)"
     description: "Profit per kWh bought, after losses and wear, below which the add-on will not buy to resell."

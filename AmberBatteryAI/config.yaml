@@ -1,6 +1,6 @@
 name: Amber Battery AI
 description: AI-powered wholesale electricity arbitrage optimizer for Sigenstor and Amber Express
-version: "1.27.3"
+version: "1.28.0"
 slug: amber_battery_ai
 init: false
 arch:
@@ -72,6 +72,8 @@ options:
   peak_resell_enabled: false
   peak_resell_degradation: 0.05
   peak_resell_min_margin: 0.01
+  peak_pace_enabled: false
+  peak_pace_end_margin_minutes: 10
   refill_keep_enabled: false
   load_auto_enabled: false
   export_stop_margin_points: 2
@@ -159,6 +161,8 @@ schema:
   peak_resell_enabled: bool?
   peak_resell_degradation: float(0,0.5)?
   peak_resell_min_margin: float(0,0.5)?
+  peak_pace_enabled: bool?
+  peak_pace_end_margin_minutes: int(0,60)?
   refill_keep_enabled: bool?
   load_auto_enabled: bool?
   export_stop_margin_points: float(0,10)?

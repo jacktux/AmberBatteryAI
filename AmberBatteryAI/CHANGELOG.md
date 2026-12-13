@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.28.0
+
+### Added
+- Peak pace (`peak_pace_enabled`, off by default; `peak_pace_end_margin_minutes`, 10). Inside the premium window on active days the discharge limit is capped so the surplus above the floor lasts until a few minutes before the window ends (surplus x 0.95 / hours left + house load, never below 1 kW). Before, a good early price emptied the battery to the floor within about two hours (on 12 Dec it sold at 12 kW from 16:25 and was at the floor by 18:21, then prices rose to $0.25-0.32 until 22:30). Pacing only lowers the limit, never forces a sale (selling still starts when the price reaches the export price), and a feed-in spike above $1.00 still sells flat out. The decision notes show `peak_pace`.
+
 ## 1.27.3 (2026-12-09)
 
 ### Fixed

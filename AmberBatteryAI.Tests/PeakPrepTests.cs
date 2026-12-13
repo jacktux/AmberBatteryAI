@@ -91,4 +91,36 @@ public class PeakPrepTests
         var peak = new PeakPrep.Peak(At(16), At(20), At(17), 0.245);
         Assert.False(PeakPrep.PlanResell(On with { ResellEnabled = false }, peak, Input(60, 0.05, Prices(_ => 0.05))).Plan.Buy);
     }
+
+    private static readonly PeakPrep.Settings Pace = new(true, 16, 20, true, 11, 3, false, 0.05, 0.01, true, 10);
+
+    [Fact]
+    public void PacesTheSurplusToLastUntilJustBeforeTheWindowEnds()
+    {
+        // 16:00 with 24 kWh surplus: 24 x 0.95 / 3.833 h = 5.95 kW export, plus 0.5 kW house load.
+        var p = PeakPrep.PaceLimit(At(16), Pace, 24, 500, 1000);
+        Assert.NotNull(p);
+        Assert.InRange(p!.LimitWatts, 6400, 6600);
+        Assert.Contains("19:50", p.Text);
+
+        // Later in the window the same surplus is spread over less time, so the limit rises.
+        Assert.True(PeakPrep.PaceLimit(At(18), Pace, 24, 500, 1000)!.LimitWatts > p.LimitWatts);
+    }
+
+    [Fact]
+    public void DoesNotPaceOutsideTheWindowOnWeekendsOrInTheLastMinutes()
+    {
+        Assert.Null(PeakPrep.PaceLimit(At(15, 30), Pace, 24, 500, 1000));
+        Assert.Null(PeakPrep.PaceLimit(At(20, 5), Pace, 24, 500, 1000));
+        Assert.Null(PeakPrep.PaceLimit(At(19, 45), Pace, 24, 500, 1000));
+        Assert.Null(PeakPrep.PaceLimit(At(16, 0, 5), Pace, 24, 500, 1000));
+        Assert.Null(PeakPrep.PaceLimit(At(17), Pace with { PaceEnabled = false }, 24, 500, 1000));
+        Assert.Null(PeakPrep.PaceLimit(At(17), Pace, 0.1, 500, 1000));
+    }
+
+    [Fact]
+    public void PaceNeverGoesBelowTheMinimumLimit()
+    {
+        Assert.Equal(1000, PeakPrep.PaceLimit(At(16), Pace, 0.5, 0, 1000)!.LimitWatts);
+    }
 }
