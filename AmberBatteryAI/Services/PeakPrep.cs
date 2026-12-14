@@ -68,26 +68,36 @@ public static class PeakPrep
         return s.MonthFrom <= s.MonthTo ? m >= s.MonthFrom && m <= s.MonthTo : m >= s.MonthFrom || m <= s.MonthTo;
     }
 
-    public record Peak(DateTime WindowStart, DateTime WindowEnd, DateTime BestTime, double Price);
+    /// <param name="RawPrice">The forecast price before the bias discount (0 when no discount was applied).</param>
+    public record Peak(DateTime WindowStart, DateTime WindowEnd, DateTime BestTime, double Price, double RawPrice = 0);
 
     /// <summary>
     /// Today's premium window and its best 30-minute average feed-in price, or null when it does not apply: off, not an active day,
     /// the window has started, or the forecast has no price in it.
     /// </summary>
-    public static Peak? Find(DateTime now, Settings s, IReadOnlyList<PricePoint> feedInForecast)
+    public static Peak? Find(DateTime now, Settings s, IReadOnlyList<PricePoint> feedInForecast, ForecastBiasReport? bias = null)
     {
         if (!s.Usable || !IsActiveDay(now, s)) return null;
         var start = now.Date.AddHours(s.StartHour);
         var end = now.Date.AddHours(s.EndHour);
         if (now >= start) return null;
 
-        var slots = feedInForecast.Select(p => new ExportPricePlanner.Slot(p.Time, p.Price)).OrderBy(p => p.Time).ToList();
+        var raw = feedInForecast.Select(p => new ExportPricePlanner.Slot(p.Time, p.Price)).OrderBy(p => p.Time).ToList();
+        // Forecast peaks have arrived lower than forecast; discount them by the measured overshoot (never raises a price).
+        var slots = ForecastBiasAdjust.Apply(raw, new DateTimeOffset(now), bias);
         var smooth = ExportPricePlanner.Smooth(slots)
             .Where(p => p.Time.LocalDateTime >= start && p.Time.LocalDateTime < end)
             .ToList();
         if (smooth.Count == 0) return null;
         var best = smooth.MaxBy(p => p.Value)!;
-        return new Peak(start, end, best.Time.LocalDateTime, Math.Round(best.Value, 3));
+        double rawBest = 0;
+        if (bias is not null)
+        {
+            var rawSmooth = ExportPricePlanner.Smooth(raw).Where(p => p.Time == best.Time).ToList();
+            if (rawSmooth.Count > 0 && rawSmooth[0].Value - best.Value > 0.0005) rawBest = Math.Round(rawSmooth[0].Value, 3);
+        }
+
+        return new Peak(start, end, best.Time.LocalDateTime, Math.Round(best.Value, 3), rawBest);
     }
 
     /// <summary>True when the battery should keep its energy for the peak instead of selling at the current price.</summary>
@@ -105,7 +115,8 @@ public static class PeakPrep
         if (now >= now.Date.AddHours(s.StartHour)) return now < now.Date.AddHours(s.EndHour) ? "premium window is open: selling normally" : "premium window has finished for today";
         return peak is null
             ? "no premium window price in the forecast yet"
-            : $"premium window {s.StartHour:0.#}:00-{s.EndHour:0.#}:00, best 30 minutes {peak.BestTime:HH:mm} at ${peak.Price.ToString("0.###", CultureInfo.InvariantCulture)}/kWh";
+            : $"premium window {s.StartHour:0.#}:00-{s.EndHour:0.#}:00, best 30 minutes {peak.BestTime:HH:mm} at ${peak.Price.ToString("0.###", CultureInfo.InvariantCulture)}/kWh" +
+              (peak.RawPrice > 0 ? $" (forecast ${peak.RawPrice.ToString("0.###", CultureInfo.InvariantCulture)} discounted by the measured forecast overshoot)" : "");
     }
 
     public record ResellInput(

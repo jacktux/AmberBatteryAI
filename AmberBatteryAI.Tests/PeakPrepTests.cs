@@ -123,4 +123,26 @@ public class PeakPrepTests
     {
         Assert.Equal(1000, PeakPrep.PaceLimit(At(16), Pace, 0.5, 0, 1000)!.LimitWatts);
     }
+
+    [Fact]
+    public void BiasDiscountLowersThePeakButNeverRaisesIt()
+    {
+        var feedIn = Prices(h => h is >= 16 and < 20 ? 0.50 : 0.08);
+        var biasLow = new ForecastBiasReport
+        {
+            Buckets = new List<BucketBias> { new() { Bucket = "4-8h", Count = 50, MeanError = -0.20, MeanAbsError = 0.2 }, new() { Bucket = "8h+", Count = 50, MeanError = -0.20, MeanAbsError = 0.2 } }
+        };
+        var biasHigh = new ForecastBiasReport
+        {
+            Buckets = new List<BucketBias> { new() { Bucket = "4-8h", Count = 50, MeanError = 0.20, MeanAbsError = 0.2 }, new() { Bucket = "8h+", Count = 50, MeanError = 0.20, MeanAbsError = 0.2 } }
+        };
+
+        var raw = PeakPrep.Find(At(10), On, feedIn)!;
+        var discounted = PeakPrep.Find(At(10), On, feedIn, biasLow)!;
+        Assert.Equal(0.50, raw.Price, 3);
+        Assert.Equal(0.30, discounted.Price, 3);
+        Assert.Equal(0.50, discounted.RawPrice, 3);
+        Assert.Contains("discounted", PeakPrep.StatusText(On, discounted, At(10)));
+        Assert.Equal(0.50, PeakPrep.Find(At(10), On, feedIn, biasHigh)!.Price, 3);
+    }
 }

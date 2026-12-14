@@ -410,7 +410,7 @@ public class BatteryOptimizerWorker(
         homePower += car.PromptText();
 
         var peakSettings = PeakPrep.Settings.From(config);
-        var peak = PeakPrep.Find(DateTime.Now, peakSettings, tomorrowFeedIn);
+        var peak = PeakPrep.Find(DateTime.Now, peakSettings, tomorrowFeedIn, forecastBias);
         var laterCutoff = RefillHorizon.Cutoff(DateTime.Now, tomorrowOutlook.SolarKwh > 0, solarSlots, avgLoadKw, DaytimeLoadKw, solarConfidence, morningSolarStartHour, morningLoadKw);
         // What tomorrow's solar cannot replace stays in the battery; everything else above the floor can be sold tonight.
         double refillReserveKwh = laterCutoff is null || !config.GetValue("Optimizer:RefillKeepEnabled", false) ? 0 : RefillHorizon.KeepKwh(tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh);

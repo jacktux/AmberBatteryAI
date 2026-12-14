@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.28.1
+
+### Fixed
+- `forecast_bias_adjust_enabled` now also discounts the premium-window peak price that peak prep uses. Before, it only changed the prices the export planner saw, so peak resell and the hold for the 16:00-20:00 window still used the raw Amber forecast (on 14 Dec it planned on $0.53-0.59 when $0.29-0.34 arrived). The peak is lowered by the measured mean error for its distance (never raised), and the `peak_prep` note shows the forecast price it started from.
+
 ## 1.28.0
 
 ### Added
