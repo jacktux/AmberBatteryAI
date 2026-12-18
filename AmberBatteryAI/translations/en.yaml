@@ -182,6 +182,15 @@ configuration:
   forecast_bias_adjust_enabled:
     name: "Discount later prices by forecast bias"
     description: "Lower later feed-in forecast prices by the measured average overshoot for their distance, so the add-on holds for a forecast peak only when it is still better after that overshoot."
+  hot_water_full_min_soc:
+    name: "Hot water Full: minimum battery SOC (%)"
+    description: "The tank is only heated to Full (80 C) when the battery is at least this full (25 = the old fixed limit). Once on Full it may continue 5 points lower."
+  hot_water_full_margin_kwh:
+    name: "Hot water Full: margin (kWh)"
+    description: "Extra energy the projected battery at 18:00 must have above what the 06:00 target needs before Full is allowed (0 = the old check)."
+  hot_water_solar_scaling:
+    name: "Hot water Full: scale solar by what arrived"
+    description: "Multiply the remaining Solcast forecast by the share of forecast solar that actually arrived in the last hour (never raises it), so a poor solar day does not heat to Full."
   peak_pace_enabled:
     name: "Peak pace"
     description: "Inside the premium sell window, slow the discharge so the battery's surplus above the floor lasts until just before the window ends, instead of selling it all early. Selling still only starts when the price reaches the export price; a spike above $1.00 still sells at full power."

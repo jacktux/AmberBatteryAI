@@ -229,13 +229,15 @@ public class BatteryOptimizerWorker(
         double remainingSolarKwh,
         double avgLoadKw,
         double conservePercent,
-        HotWaterPlanner.CarDraw? car = null)
+        HotWaterPlanner.CarDraw? car = null,
+        double solarRatio = 1.0,
+        bool alreadyFull = false)
     {
         static double? ParseFinite(string text) =>
             double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
 
         double hour = DateTime.Now.TimeOfDay.TotalHours;
-        double netSolarKwh = NetSolarKwhUntil18(remainingSolarKwh, avgLoadKw, Math.Max(0, 18 - hour), config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence));
+        double netSolarKwh = NetSolarKwhUntil18(remainingSolarKwh * Math.Clamp(solarRatio, 0, 1), avgLoadKw, Math.Max(0, 18 - hour), config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence));
         double kwhPerDegC = config.GetValue("Optimizer:HotWaterKwhPerDegC", 0.12);
 
         return HotWaterPlanner.AssessFull(
@@ -247,7 +249,10 @@ public class BatteryOptimizerWorker(
             kwhPerDegC,
             hour,
             ParseFinite(importPriceState),
-            car);
+            car,
+            Math.Clamp(config.GetValue("Optimizer:HotWaterFullMinSoc", 35.0), 0, 100),
+            Math.Max(0, config.GetValue("Optimizer:HotWaterFullMarginKwh", 3.0)),
+            alreadyFull);
     }
 
     private async Task RunOptimizationCycleAsync(CancellationToken ct)
@@ -389,8 +394,16 @@ public class BatteryOptimizerWorker(
         solarSummary += " | " + tomorrowOutlook.Text;
 
         var car = await evGrab.ReadStatusAsync(haClient, ct);
+        var solarDelivery = config.GetValue("Optimizer:HotWaterSolarScaling", true)
+            ? SolarDelivery.Compute(telemetryHistory.Read(1), solarSlots, DateTime.Now)
+            : new SolarDelivery.Result(1, 0, 0, false);
+        bool hotWaterIsFull = false;
+        try { hotWaterIsFull = string.Equals((await GetEntityStateAsync(haClient, hotWaterModeEntity, ct)).Trim(), "Full", StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogDebug(ex, "Could not read {Entity}; hot water counts as not Full.", hotWaterModeEntity); }
         var hotWaterFull = AssessFullHotWater(soc, hotWaterTemp, currentImportState, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, conservePercent,
-            config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null);
+            config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null,
+            solarDelivery.Ratio, hotWaterIsFull);
+        if (solarDelivery.Applied) hotWaterFull = hotWaterFull with { Detail = $"{hotWaterFull.Detail}; {solarDelivery.Text}" };
 
         double maxExportWatts = config.GetValue("Optimizer:MaxExportPowerW", ExportPricePlanner.DefaultMaxExportWatts);
         double exportPowerKw = maxExportWatts / 1000.0;

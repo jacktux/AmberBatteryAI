@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.0
+
+### Changed
+- The hot water Full check is stricter, so low-solar days stay on Minimal. On 18 Dec Solcast forecast about 4.2 kW at 11:13 while 1.7-2.1 kW arrived, and Full was allowed at 25.5% SOC with a 5 kWh projected margin, then kept being allowed with a 0.6 kWh margin. Now: `hot_water_solar_scaling` (on) multiplies the remaining forecast by the share that actually arrived in the last hour (measured against the current forecast slots, between 30% and 100%, never raising it); `hot_water_full_min_soc` (35, was a fixed 25) is the minimum battery; `hot_water_full_margin_kwh` (3) is the extra energy the projected 18:00 battery must have; and once the tank is on Full it may continue down to min SOC - 5 so it does not flip at the line. Set 25 and 0 and scaling off to restore the old check.
+
 ## 1.28.1
 
 ### Fixed

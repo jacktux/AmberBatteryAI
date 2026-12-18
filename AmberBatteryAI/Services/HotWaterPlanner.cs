@@ -49,7 +49,10 @@ public static class HotWaterPlanner
         double kwhPerDegC,
         double hourOfDay,
         double? importPriceNow,
-        CarDraw? car = null)
+        CarDraw? car = null,
+        double minSocPercent = MinSocPercent,
+        double marginKwh = 0,
+        bool alreadyFull = false)
     {
         if (tankC is null)
             return new FullAssessment(false, "tank temperature unavailable", 0);
@@ -68,8 +71,10 @@ public static class HotWaterPlanner
             return new FullAssessment(false, $"outside the {FullWindowStartHour:00}:00-{FullWindowEndHour:00}:00 solar heating window", minimalReserveKwh);
         if (socPercent is null)
             return new FullAssessment(false, "battery SOC unavailable", minimalReserveKwh);
-        if (socPercent < MinSocPercent)
-            return new FullAssessment(false, $"battery SOC is below {MinSocPercent:0}%", minimalReserveKwh);
+        // Once the tank is already on Full it may continue a few points lower, so it does not flip at the line.
+        double socNeeded = alreadyFull ? Math.Max(MinSocPercent, minSocPercent - 5) : minSocPercent;
+        if (socPercent < socNeeded)
+            return new FullAssessment(false, $"battery SOC is below {socNeeded:0}%", minimalReserveKwh);
 
         double storedKwh = socPercent.Value / 100 * capacityKwh;
         double targetKwh = requiredKwhAt18;
@@ -78,8 +83,8 @@ public static class HotWaterPlanner
         double projectedKwh = storedKwh + netSolarKwhUntil18 - kwhToFull - carKwh;
         string carText = carKwh > 0 ? $", with the car taking about {N(carKwh)} kWh ({(car!.PowerKw > 0.2 ? $"charging at {N(car.PowerKw)} kW" : "Must Charge")})" : "";
 
-        if (projectedKwh < targetKwh)
-            return new FullAssessment(false, $"06:00 target at risk: heating {N(tankC.Value)} C to {FullTempC:0} C needs about {N(kwhToFull)} kWh, leaving a projected {N(projectedKwh)} kWh at 18:00{carText} against the {N(targetKwh)} kWh needed to reach 30% at 06:00", minimalReserveKwh);
+        if (projectedKwh < targetKwh + Math.Max(0, marginKwh))
+            return new FullAssessment(false, $"06:00 target at risk (needs a {N(Math.Max(0, marginKwh))} kWh margin): heating {N(tankC.Value)} C to {FullTempC:0} C needs about {N(kwhToFull)} kWh, leaving a projected {N(projectedKwh)} kWh at 18:00{carText} against the {N(targetKwh)} kWh needed to reach 30% at 06:00", minimalReserveKwh);
 
         return new FullAssessment(
             true,
