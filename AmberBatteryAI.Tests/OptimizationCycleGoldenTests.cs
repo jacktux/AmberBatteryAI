@@ -18,7 +18,7 @@ public class OptimizationCycleGoldenTests
 
         Assert.Equal(DecisionOutcome.Applied, r.Entry.Outcome);
         Assert.Equal(6, r.Numbers.Count);
-        Assert.Equal("Minimal", r.HotWater);
+        Assert.Equal("Full", r.HotWater);   // local noon: solar window open (earlier pinned "Minimal" ran at an accidental 23:00)
         Assert.Equal(1, ha.AiCalls);
         Assert.NotNull(r.Snapshot);
     }

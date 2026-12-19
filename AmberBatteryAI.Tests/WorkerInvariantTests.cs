@@ -279,5 +279,8 @@ public class WorkerInvariantTests
         var r = await CycleHarness.RunAsync(CycleHarness.NormalDay(Noon), Noon);
         Assert.Equal(RunTrigger.Scheduled, r.Entry.Trigger);
         Assert.Equal("test-model", r.Entry.Model);
+        Assert.Equal(Noon.ToLocalTime().Hour, r.Entry.Timestamp.ToLocalTime().Hour);
+        Assert.Equal(Noon.Offset, r.Entry.Timestamp.Offset);
+        Assert.Equal(Noon.UtcDateTime, r.Entry.Timestamp.UtcDateTime);
     }
 }

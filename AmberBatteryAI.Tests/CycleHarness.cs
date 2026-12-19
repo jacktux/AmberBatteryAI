@@ -11,7 +11,7 @@ namespace AmberBatteryAI.Tests;
 /// <summary>A clock that stays at one instant. Local time is the machine's, so the chosen instant is local noon on every machine.</summary>
 internal sealed class FixedClock(DateTimeOffset utcNow) : TimeProvider
 {
-    public override DateTimeOffset GetUtcNow() => utcNow;
+    public override DateTimeOffset GetUtcNow() => utcNow.ToUniversalTime();
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Local;
 }
 
