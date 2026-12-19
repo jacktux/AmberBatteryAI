@@ -154,7 +154,7 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 
 ### Phase 1 — Infrastructure seams (I/O out of the worker)
 - [x] 1.1 `EntityMap` options class bound from `HomeAssistant:*`; replace inline `config[...] ?? "..."`. Extend `ConfigDriftTests` to compare `EntityMap` defaults with `config.yaml`.
-- [ ] 1.2 `IHomeAssistantClient` (`GetStateAsync`, `CallServiceAsync`) + typed readers; move `GetEntityStateAsync`, `ReadHelperNumberAsync`, `SetInputNumberAsync`, `SetInputSelectAsync` behind it. Keep tolerance rules identical (T2).
+- [x] 1.2 `IHomeAssistantClient` (`GetStateAsync`, `CallServiceAsync`) + typed readers; move `GetEntityStateAsync`, `ReadHelperNumberAsync`, `SetInputNumberAsync`, `SetInputSelectAsync` behind it. Keep tolerance rules identical (T2).
 - [ ] 1.3 `AmberAdapter` returning `PriceSeries` once per channel; reuse for compact summaries, tomorrow forecast, look-ahead, spike check (T5). Golden test must stay equal.
 - [ ] 1.4 `SolcastAdapter` (today + tomorrow slots, remaining kWh, summary).
 - [ ] 1.5 `OpenAiCompatibleClient` + `IAiAdvisor`; move retry logic (A6) with tests on status codes.

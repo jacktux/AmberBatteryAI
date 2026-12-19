@@ -203,7 +203,7 @@ public class BatteryOptimizerWorker(
     {
         try
         {
-            return string.Equals((await GetEntityStateAsync(client, entityId, ct)).Trim(), "off", StringComparison.OrdinalIgnoreCase);
+            return string.Equals((await new HomeAssistantClient(client, logger).GetStateAsync(entityId, ct)).Trim(), "off", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -266,6 +266,7 @@ public class BatteryOptimizerWorker(
         _pending = entry;
 
         var haClient = CreateHaClient();
+            IHomeAssistantClient ha = new HomeAssistantClient(haClient, logger);
 
         // Master switch: when the helper is off nothing is read, decided or written. A missing helper counts as on.
         string masterSwitchEntity = Entities.MasterSwitchEntity;
@@ -277,7 +278,7 @@ public class BatteryOptimizerWorker(
             return;
         }
 
-        double conservePercent = SocPlanner.ClampMorningTarget(await ReadHelperNumberAsync(haClient, Entities.ConserveAt6amEntity, SocPlanner.MorningTargetPercent, ct));
+        double conservePercent = SocPlanner.ClampMorningTarget(await ha.ReadHelperNumberAsync(Entities.ConserveAt6amEntity, SocPlanner.MorningTargetPercent, ct));
         int forecastHours = config.GetValue("Optimizer:ForecastHours", 12);
 
         string socEntity = Entities.BatterySocEntity;
@@ -294,11 +295,11 @@ public class BatteryOptimizerWorker(
         string hotWaterTankEntity = Entities.HotWaterTankTempEntity;
         string hotWaterModeEntity = Entities.HotWaterModeEntity;
 
-        var soc = await GetEntityStateAsync(haClient, socEntity, ct);
-        var batteryPower = await GetEntityStateWithUnitAsync(haClient, batteryPowerEntity, ct);
-        var homePower = await GetEntityStateWithUnitAsync(haClient, homePowerEntity, ct);
-        var hotWaterTemp = await GetEntityStateWithUnitAsync(haClient, hotWaterTankEntity, ct);
-        var gridStatus = await GetEntityStateAsync(haClient, gridStatusEntity, ct);
+        var soc = await ha.GetStateAsync(socEntity, ct);
+        var batteryPower = await ha.GetStateWithUnitAsync(batteryPowerEntity, ct);
+        var homePower = await ha.GetStateWithUnitAsync(homePowerEntity, ct);
+        var hotWaterTemp = await ha.GetStateWithUnitAsync(hotWaterTankEntity, ct);
+        var gridStatus = await ha.GetStateAsync(gridStatusEntity, ct);
         state.SetGridStatus(gridStatus);
         var telemetrySample = await telemetry.ReadSampleAsync(haClient, ct);
 
@@ -353,7 +354,7 @@ public class BatteryOptimizerWorker(
         double remainingSolarKwh = 0;
         try
         {
-            string remainingSolarState = await GetEntityStateAsync(haClient, remainingSolarEntity, ct);
+            string remainingSolarState = await ha.GetStateAsync(remainingSolarEntity, ct);
             double.TryParse(remainingSolarState, NumberStyles.Float, CultureInfo.InvariantCulture, out remainingSolarKwh);
         }
         catch (Exception ex)
@@ -364,7 +365,7 @@ public class BatteryOptimizerWorker(
         string currentImportState;
         try
         {
-            currentImportState = await GetEntityStateAsync(haClient, generalEntity, ct);
+            currentImportState = await ha.GetStateAsync(generalEntity, ct);
         }
         catch (Exception ex)
         {
@@ -402,7 +403,7 @@ public class BatteryOptimizerWorker(
             ? SolarDelivery.Compute(telemetryHistory.Read(1), solarSlots, LocalNow)
             : new SolarDelivery.Result(1, 0, 0, false);
         bool hotWaterIsFull = false;
-        try { hotWaterIsFull = string.Equals((await GetEntityStateAsync(haClient, hotWaterModeEntity, ct)).Trim(), "Full", StringComparison.OrdinalIgnoreCase); }
+        try { hotWaterIsFull = string.Equals((await ha.GetStateAsync(hotWaterModeEntity, ct)).Trim(), "Full", StringComparison.OrdinalIgnoreCase); }
         catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogDebug(ex, "Could not read {Entity}; hot water counts as not Full.", hotWaterModeEntity); }
         var hotWaterFull = AssessFullHotWater(soc, hotWaterTemp, currentImportState, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, conservePercent,
             config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null,
@@ -413,14 +414,14 @@ public class BatteryOptimizerWorker(
         double exportPowerKw = maxExportWatts / 1000.0;
 
         // The export and import automations use a gap between their start and stop SOC; the add-on reads those gaps.
-        double exportSocHysteresis = await ReadHelperNumberAsync(haClient, Entities.ExportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
-        double importSocHysteresis = await ReadHelperNumberAsync(haClient, Entities.ImportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
+        double exportSocHysteresis = await ha.ReadHelperNumberAsync(Entities.ExportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
+        double importSocHysteresis = await ha.ReadHelperNumberAsync(Entities.ImportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
 
-        double exportPriceHysteresis = await ReadHelperNumberAsync(haClient, Entities.ExportPriceHysteresisEntity, DefaultExportPriceHysteresis, ct);
-        double importPriceHysteresis = await ReadHelperNumberAsync(haClient, Entities.ImportPriceHysteresisEntity, 0, ct);
+        double exportPriceHysteresis = await ha.ReadHelperNumberAsync(Entities.ExportPriceHysteresisEntity, DefaultExportPriceHysteresis, ct);
+        double importPriceHysteresis = await ha.ReadHelperNumberAsync(Entities.ImportPriceHysteresisEntity, 0, ct);
         // The cheap and stretch buy prices: the add-on options, or helpers of the same name when they exist (no restart needed to change them).
-        double cheapImportPrice = await ReadHelperNumberAsync(haClient, Entities.CheapImportPriceEntity, config.GetValue("Optimizer:CheapImportPrice", 0.0), ct);
-        double stretchImportPrice = await ReadHelperNumberAsync(haClient, Entities.StretchImportPriceEntity, config.GetValue("Optimizer:StretchImportPrice", 0.0), ct);
+        double cheapImportPrice = await ha.ReadHelperNumberAsync(Entities.CheapImportPriceEntity, config.GetValue("Optimizer:CheapImportPrice", 0.0), ct);
+        double stretchImportPrice = await ha.ReadHelperNumberAsync(Entities.StretchImportPriceEntity, config.GetValue("Optimizer:StretchImportPrice", 0.0), ct);
         double? homeLoadWatts = telemetrySample.HomePowerW ?? ParseWatts(homePower);
         if (telemetrySample.EvPowerW is > 200)
             homePower += $" (includes car charging {telemetrySample.EvPowerW.Value / 1000:0.0} kW)";
@@ -518,9 +519,9 @@ public class BatteryOptimizerWorker(
         // Force grid charge: a switch and a target SOC, both helpers. It beats the cheap and stretch rules and the floor.
         string forceEntity = Entities.ForceChargeEntity;
         bool forceOn = false;
-        try { forceOn = string.Equals((await GetEntityStateAsync(haClient, forceEntity, ct)).Trim(), "on", StringComparison.OrdinalIgnoreCase); }
+        try { forceOn = string.Equals((await ha.GetStateAsync(forceEntity, ct)).Trim(), "on", StringComparison.OrdinalIgnoreCase); }
         catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogDebug(ex, "Could not read {Entity}; force grid charge counts as off.", forceEntity); }
-        double forceTarget = await ReadHelperNumberAsync(haClient, Entities.ForceChargeTargetEntity, config.GetValue("Optimizer:ForceChargeTargetSoc", 90.0), ct);
+        double forceTarget = await ha.ReadHelperNumberAsync(Entities.ForceChargeTargetEntity, config.GetValue("Optimizer:ForceChargeTargetSoc", 90.0), ct);
         bool forceBuying = false;
         if (forceOn)
         {
@@ -534,7 +535,7 @@ public class BatteryOptimizerWorker(
                 if (forcePlan.Reason.Contains("already at"))
                 {
                     // The target is reached: turn the switch off so a later dip does not charge again unasked.
-                    try { await haClient.PostAsJsonAsync("api/services/input_boolean/turn_off", new { entity_id = forceEntity }, ct); }
+                    try { await ha.CallServiceAsync("input_boolean", "turn_off", new { entity_id = forceEntity }, ct); }
                     catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogWarning(ex, "Could not turn {Entity} off.", forceEntity); }
                 }
             }
@@ -648,7 +649,7 @@ public class BatteryOptimizerWorker(
         string currentFeedInState;
         try
         {
-            currentFeedInState = await GetEntityStateAsync(haClient, feedInEntity, ct);
+            currentFeedInState = await ha.GetStateAsync(feedInEntity, ct);
         }
         catch (Exception ex)
         {
@@ -888,17 +889,17 @@ public class BatteryOptimizerWorker(
             safeImportPrice, safeImportStopSoc, safeImportLimit,
             decision.Reasoning);
 
-        await SetInputNumberAsync(haClient, "input_number.export_price", safeExportPrice, ct);
-        await SetInputNumberAsync(haClient, "input_number.export_stop_soc", safeExportStopSoc, ct);
-        await SetInputNumberAsync(haClient, "input_number.export_power_limit", safeExportLimit, ct);
+        await ha.SetInputNumberAsync("input_number.export_price", safeExportPrice, ct);
+        await ha.SetInputNumberAsync("input_number.export_stop_soc", safeExportStopSoc, ct);
+        await ha.SetInputNumberAsync("input_number.export_power_limit", safeExportLimit, ct);
 
-        await SetInputNumberAsync(haClient, "input_number.import_price", safeImportPrice, ct);
-        await SetInputNumberAsync(haClient, "input_number.import_stop_soc", safeImportStopSoc, ct);
-        await SetInputNumberAsync(haClient, "input_number.import_power_limit", safeImportLimit, ct);
+        await ha.SetInputNumberAsync("input_number.import_price", safeImportPrice, ct);
+        await ha.SetInputNumberAsync("input_number.import_stop_soc", safeImportStopSoc, ct);
+        await ha.SetInputNumberAsync("input_number.import_power_limit", safeImportLimit, ct);
 
         if (hotWaterOption is not null)
         {
-            await SetInputSelectAsync(haClient, hotWaterModeEntity, hotWaterOption, ct);
+            await ha.SetInputSelectAsync(hotWaterModeEntity, hotWaterOption, ct);
         }
         else
         {
@@ -977,24 +978,6 @@ public class BatteryOptimizerWorker(
         await RecordDecisionAsync(entry with { Outcome = DecisionOutcome.Applied }, ct);
     }
 
-    private async Task<double> ReadHelperNumberAsync(HttpClient client, string entityId, double fallback, CancellationToken ct)
-    {
-        try
-        {
-            string value = await GetEntityStateAsync(client, entityId, ct);
-            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed) && parsed >= 0)
-                return parsed;
-
-            logger.LogWarning("Helper {Entity} is '{Value}'; using {Fallback}.", entityId, value, fallback);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Could not read helper {Entity}; using {Fallback}.", entityId, fallback);
-        }
-
-        return fallback;
-    }
-
     private HttpClient CreateHaClient()
     {
         var client = httpClientFactory.CreateClient();
@@ -1012,33 +995,6 @@ public class BatteryOptimizerWorker(
         return client;
     }
 
-
-    private static async Task<string> GetEntityStateAsync(HttpClient client, string entityId, CancellationToken ct)
-    {
-        var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-        if (!json.TryGetProperty("state", out var stateProp))
-            return "unknown";
-        return stateProp.GetString() ?? "unknown";
-    }
-
-    private static async Task<string> GetEntityStateWithUnitAsync(HttpClient client, string entityId, CancellationToken ct)
-    {
-        try
-        {
-            var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            string state = json.GetProperty("state").GetString() ?? "unknown";
-            string unit = json.TryGetProperty("attributes", out var attrs) &&
-                          attrs.TryGetProperty("unit_of_measurement", out var u)
-                ? u.GetString() ?? ""
-                : "";
-
-            return string.IsNullOrEmpty(unit) ? state : $"{state} {unit}";
-        }
-        catch
-        {
-            return "unavailable";
-        }
-    }
 
     private async Task<List<PricePoint>> ReadPriceForecastAsync(HttpClient client, string entityId, CancellationToken ct)
     {
@@ -1363,23 +1319,6 @@ public class BatteryOptimizerWorker(
         {
             return ("unavailable", "unavailable", "unavailable", false, null);
         }
-    }
-
-    private static async Task SetInputNumberAsync(HttpClient client, string entityId, double value, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(entityId))
-            throw new ArgumentException("Entity ID cannot be null or empty.", nameof(entityId));
-
-        var payload = new { entity_id = entityId, value };
-        var response = await client.PostAsJsonAsync("api/services/input_number/set_value", payload, ct);
-        response.EnsureSuccessStatusCode();
-    }
-
-    private static async Task SetInputSelectAsync(HttpClient client, string entityId, string option, CancellationToken ct)
-    {
-        var payload = new { entity_id = entityId, option };
-        var response = await client.PostAsJsonAsync("api/services/input_select/select_option", payload, ct);
-        response.EnsureSuccessStatusCode();
     }
 
     private static string? NormalizeHotWaterOption(string? value) => value?.Trim().ToUpperInvariant() switch
