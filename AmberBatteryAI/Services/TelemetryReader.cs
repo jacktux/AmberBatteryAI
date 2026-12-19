@@ -13,6 +13,7 @@ namespace AmberBatteryAI.Services;
 /// </summary>
 public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguration config, ILogger<TelemetryReader> logger)
 {
+    private EntityMap Entities => EntityMap.From(config);
     public const string ExportPriceHelper = "input_number.export_price";
     public const string ExportStopSocHelper = "input_number.export_stop_soc";
     public const string ExportPowerLimitHelper = "input_number.export_power_limit";
@@ -20,7 +21,7 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
     public const string ImportStopSocHelper = "input_number.import_stop_soc";
     public const string ImportPowerLimitHelper = "input_number.import_power_limit";
 
-    public string FeedInEntity => config["HomeAssistant:FeedInPriceEntity"] ?? "sensor.amber_express_home_feed_in_price";
+    public string FeedInEntity => Entities.FeedInPriceEntity;
 
     public HttpClient CreateClient()
     {
@@ -37,21 +38,21 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
 
     public async Task<TelemetrySample> ReadSampleAsync(HttpClient client, CancellationToken ct)
     {
-        double? gridRaw = await ReadWattsAsync(client, config["HomeAssistant:GridPowerEntity"] ?? "sensor.la_sigenstor1_grid_power", ct);
+        double? gridRaw = await ReadWattsAsync(client, Entities.GridPowerEntity, ct);
         var (gridImport, gridExport) = TelemetryMath.SplitGrid(gridRaw, config.GetValue("HomeAssistant:GridPowerPositiveIsImport", true));
 
         return new TelemetrySample
         {
             Timestamp = DateTimeOffset.Now,
-            SocPercent = await ReadNumberAsync(client, config["HomeAssistant:BatterySocEntity"] ?? "sensor.la_electrical_battery_soc", ct),
-            BatteryPowerW = await ReadWattsAsync(client, config["HomeAssistant:BatteryPowerEntity"] ?? "sensor.la_electrical_battery_power", ct),
-            HomePowerW = await ReadWattsAsync(client, config["HomeAssistant:HomePowerEntity"] ?? "sensor.la_sigenstor1_home_power", ct),
-            EvPowerW = string.IsNullOrWhiteSpace(config["HomeAssistant:EvPowerEntity"] ?? "sensor.wattpilot_charging_power") ? null : await ReadWattsAsync(client, config["HomeAssistant:EvPowerEntity"] ?? "sensor.wattpilot_charging_power", ct),
-            SolarPowerW = await ReadWattsAsync(client, config["HomeAssistant:SolarPowerEntity"] ?? "sensor.la_sigenstor1_solar_power", ct),
+            SocPercent = await ReadNumberAsync(client, Entities.BatterySocEntity, ct),
+            BatteryPowerW = await ReadWattsAsync(client, Entities.BatteryPowerEntity, ct),
+            HomePowerW = await ReadWattsAsync(client, Entities.HomePowerEntity, ct),
+            EvPowerW = string.IsNullOrWhiteSpace(Entities.EvPowerEntity) ? null : await ReadWattsAsync(client, Entities.EvPowerEntity, ct),
+            SolarPowerW = await ReadWattsAsync(client, Entities.SolarPowerEntity, ct),
             GridPowerW = gridRaw,
             GridImportW = gridImport,
             GridExportW = gridExport,
-            ImportPrice = await ReadNumberAsync(client, config["HomeAssistant:GeneralPriceEntity"] ?? "sensor.amber_express_home_general_price", ct),
+            ImportPrice = await ReadNumberAsync(client, Entities.GeneralPriceEntity, ct),
             FeedInPrice = await ReadNumberAsync(client, FeedInEntity, ct)
         };
     }
@@ -64,13 +65,13 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
         ImportPrice = await ReadNumberAsync(client, ImportPriceHelper, ct),
         ImportStopSoc = await ReadNumberAsync(client, ImportStopSocHelper, ct),
         ImportPowerLimit = await ReadNumberAsync(client, ImportPowerLimitHelper, ct),
-        HotWater = await ReadTextAsync(client, config["HomeAssistant:HotWaterModeEntity"] ?? "input_select.hot_water_mode", ct)
+        HotWater = await ReadTextAsync(client, Entities.HotWaterModeEntity, ct)
     };
 
     /// <summary>The car charger power in watts, or null when the entity is unset or unavailable.</summary>
     public async Task<double?> ReadEvPowerWAsync(HttpClient client, CancellationToken ct)
     {
-        string? entity = config["HomeAssistant:EvPowerEntity"] ?? "sensor.wattpilot_charging_power";
+        string? entity = Entities.EvPowerEntity;
         return string.IsNullOrWhiteSpace(entity) ? null : await ReadWattsAsync(client, entity, ct);
     }
 

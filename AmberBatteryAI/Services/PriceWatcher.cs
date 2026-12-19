@@ -16,6 +16,7 @@ public class PriceWatcher(
     IConfiguration config,
     ILogger<PriceWatcher> logger) : BackgroundService
 {
+    private EntityMap Entities => EntityMap.From(config);
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(60);
 
     private List<ForecastPoint>? _feedInForecast;
@@ -42,9 +43,9 @@ public class PriceWatcher(
             config.GetValue("Optimizer:MaxImportPrice", 0.25),
             TimeSpan.FromMinutes(Math.Clamp(config.GetValue("Optimizer:PriceWatchCooldownMinutes", 10), 1, 120)));
 
-        string feedInEntity = config["HomeAssistant:FeedInPriceEntity"] ?? "sensor.amber_express_home_feed_in_price";
-        string buyEntity = config["HomeAssistant:GeneralPriceEntity"] ?? "sensor.amber_express_home_general_price";
-        string masterSwitch = config["HomeAssistant:MasterSwitchEntity"] ?? "input_boolean.amber_battery_ai_optimizer";
+        string feedInEntity = Entities.FeedInPriceEntity;
+        string buyEntity = Entities.GeneralPriceEntity;
+        string masterSwitch = Entities.MasterSwitchEntity;
 
         logger.LogInformation(
             "Price watcher on: re-runs when feed-in is {Percent}% (min ${Min}) above, or the buy price below, its forecast; cooldown {Cooldown} min.",
@@ -77,7 +78,7 @@ public class PriceWatcher(
         if (config.GetValue("Ev:HotWaterGuard", true) && await CheckCarAsync(http, lastRun.Value, ct))
             return;
 
-        string forceEntity = config["HomeAssistant:ForceChargeEntity"] ?? "input_boolean.force_grid_charge";
+        string forceEntity = Entities.ForceChargeEntity;
         bool forceOn = await IsOnAsync(http, forceEntity, ct);
         var force = PriceWatchRules.ForceTurnedOn(_previousForce, forceOn, state.IsRunning);
         _previousForce = forceOn;
@@ -112,7 +113,7 @@ public class PriceWatcher(
             return;
         }
 
-        double cheapPrice = await ReadPriceAsync(http, config["HomeAssistant:CheapImportPriceEntity"] ?? "input_number.cheap_import_price", ct)
+        double cheapPrice = await ReadPriceAsync(http, Entities.CheapImportPriceEntity, ct)
             ?? config.GetValue("Optimizer:CheapImportPrice", 0.0);
         var cheap = PriceWatchRules.CheapReached(_previousBuy, liveBuy, cheapPrice, DateTimeOffset.UtcNow - lastRun.Value, state.IsRunning);
         if (liveBuy is not null) _previousBuy = liveBuy;
@@ -150,7 +151,7 @@ public class PriceWatcher(
         var decision = PriceWatchRules.CarStarted(previous, watts, null, DateTimeOffset.UtcNow - lastRun, state.IsRunning);
         if (!decision.Run && decision.Reason != "hot water is not on Full") return false;
 
-        string modeEntity = config["HomeAssistant:HotWaterModeEntity"] ?? "input_select.hot_water_mode";
+        string modeEntity = Entities.HotWaterModeEntity;
         string? mode = null;
         try
         {

@@ -18,6 +18,7 @@ public class BatteryOptimizerWorker(
     ILogger<BatteryOptimizerWorker> logger,
     TimeProvider clock) : BackgroundService
 {
+    private EntityMap Entities => EntityMap.From(config);
     private DateTime LocalNow => DateTime.SpecifyKind(clock.GetLocalNow().DateTime, DateTimeKind.Local);
 
     private const string DefaultAiModel = "gemini-3.5-flash-lite";
@@ -172,7 +173,7 @@ public class BatteryOptimizerWorker(
 
         try
         {
-            string entityId = config["HomeAssistant:DecisionSensorEntity"] ?? "sensor.battery_ai_decision";
+            string entityId = Entities.DecisionSensorEntity;
             using var publishCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             publishCts.CancelAfter(TimeSpan.FromSeconds(15));
             await DecisionPublisher.PublishAsync(CreateHaClient(), entityId, entry, publishCts.Token);
@@ -267,7 +268,7 @@ public class BatteryOptimizerWorker(
         var haClient = CreateHaClient();
 
         // Master switch: when the helper is off nothing is read, decided or written. A missing helper counts as on.
-        string masterSwitchEntity = config["HomeAssistant:MasterSwitchEntity"] ?? "input_boolean.amber_battery_ai_optimizer";
+        string masterSwitchEntity = Entities.MasterSwitchEntity;
         if (await IsMasterSwitchOffAsync(haClient, masterSwitchEntity, ct))
         {
             logger.LogInformation("Skipping optimization: {Entity} is off.", masterSwitchEntity);
@@ -276,22 +277,22 @@ public class BatteryOptimizerWorker(
             return;
         }
 
-        double conservePercent = SocPlanner.ClampMorningTarget(await ReadHelperNumberAsync(haClient, config["HomeAssistant:ConserveAt6amEntity"] ?? "input_number.battery_conserve_at_6am", SocPlanner.MorningTargetPercent, ct));
+        double conservePercent = SocPlanner.ClampMorningTarget(await ReadHelperNumberAsync(haClient, Entities.ConserveAt6amEntity, SocPlanner.MorningTargetPercent, ct));
         int forecastHours = config.GetValue("Optimizer:ForecastHours", 12);
 
-        string socEntity = config["HomeAssistant:BatterySocEntity"] ?? "sensor.la_electrical_battery_soc";
-        string batteryPowerEntity = config["HomeAssistant:BatteryPowerEntity"] ?? "sensor.la_electrical_battery_power";
-        string homePowerEntity = config["HomeAssistant:HomePowerEntity"] ?? "sensor.la_sigenstor1_home_power";
-        string gridStatusEntity = config["HomeAssistant:GridStatusEntity"] ?? "sensor.la_sigenstor_1_grid_status";
+        string socEntity = Entities.BatterySocEntity;
+        string batteryPowerEntity = Entities.BatteryPowerEntity;
+        string homePowerEntity = Entities.HomePowerEntity;
+        string gridStatusEntity = Entities.GridStatusEntity;
         double batteryCapacityKwh = config.GetValue("HomeAssistant:BatteryCapacityKwh", 40.0);
 
-        string generalEntity = config["HomeAssistant:GeneralPriceEntity"] ?? "sensor.amber_express_home_general_price";
-        string feedInEntity = config["HomeAssistant:FeedInPriceEntity"] ?? "sensor.amber_express_home_feed_in_price";
-        string weatherEntity = config["HomeAssistant:WeatherEntity"] ?? "weather.welby_hourly";
-        string solarEntity = config["HomeAssistant:SolarForecastEntity"] ?? "sensor.solcast_pv_forecast_forecast_today";
-        string remainingSolarEntity = config["HomeAssistant:SolarForecastRemainingEntity"] ?? "sensor.solcast_pv_forecast_forecast_remaining_today";
-        string hotWaterTankEntity = config["HomeAssistant:HotWaterTankTempEntity"] ?? "sensor.la_hot_water_tank_temperature_2";
-        string hotWaterModeEntity = config["HomeAssistant:HotWaterModeEntity"] ?? "input_select.hot_water_mode";
+        string generalEntity = Entities.GeneralPriceEntity;
+        string feedInEntity = Entities.FeedInPriceEntity;
+        string weatherEntity = Entities.WeatherEntity;
+        string solarEntity = Entities.SolarForecastEntity;
+        string remainingSolarEntity = Entities.SolarForecastRemainingEntity;
+        string hotWaterTankEntity = Entities.HotWaterTankTempEntity;
+        string hotWaterModeEntity = Entities.HotWaterModeEntity;
 
         var soc = await GetEntityStateAsync(haClient, socEntity, ct);
         var batteryPower = await GetEntityStateWithUnitAsync(haClient, batteryPowerEntity, ct);
@@ -373,7 +374,7 @@ public class BatteryOptimizerWorker(
 
         double solarConfidence = Math.Clamp(config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence), 0.1, 1.0);
         var solarSlots = (await GetSolarSlotsAsync(haClient, solarEntity, logger, ct)).ToList();
-        string solarTomorrowEntity = config["HomeAssistant:SolarForecastTomorrowEntity"] ?? "sensor.solcast_pv_forecast_forecast_tomorrow";
+        string solarTomorrowEntity = Entities.SolarForecastTomorrowEntity;
         // Tomorrow's forecast tells when solar takes over from the battery in the morning; without it a default hour is used.
         solarSlots.AddRange(await GetSolarSlotsAsync(haClient, solarTomorrowEntity, logger, ct, quiet: true));
         double morningSolarStartHour = Math.Clamp(config.GetValue("Optimizer:MorningSolarStartHour", SocPlanner.DefaultMorningSolarStartHour), 6, 10);
@@ -412,14 +413,14 @@ public class BatteryOptimizerWorker(
         double exportPowerKw = maxExportWatts / 1000.0;
 
         // The export and import automations use a gap between their start and stop SOC; the add-on reads those gaps.
-        double exportSocHysteresis = await ReadHelperNumberAsync(haClient, config["HomeAssistant:ExportSocHysteresisEntity"] ?? "input_number.export_soc_hysteresis", SocPlanner.DefaultHysteresis, ct);
-        double importSocHysteresis = await ReadHelperNumberAsync(haClient, config["HomeAssistant:ImportSocHysteresisEntity"] ?? "input_number.import_soc_hysteresis", SocPlanner.DefaultHysteresis, ct);
+        double exportSocHysteresis = await ReadHelperNumberAsync(haClient, Entities.ExportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
+        double importSocHysteresis = await ReadHelperNumberAsync(haClient, Entities.ImportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
 
-        double exportPriceHysteresis = await ReadHelperNumberAsync(haClient, config["HomeAssistant:ExportPriceHysteresisEntity"] ?? "input_number.export_price_hysteresis", DefaultExportPriceHysteresis, ct);
-        double importPriceHysteresis = await ReadHelperNumberAsync(haClient, config["HomeAssistant:ImportPriceHysteresisEntity"] ?? "input_number.import_price_hysteresis", 0, ct);
+        double exportPriceHysteresis = await ReadHelperNumberAsync(haClient, Entities.ExportPriceHysteresisEntity, DefaultExportPriceHysteresis, ct);
+        double importPriceHysteresis = await ReadHelperNumberAsync(haClient, Entities.ImportPriceHysteresisEntity, 0, ct);
         // The cheap and stretch buy prices: the add-on options, or helpers of the same name when they exist (no restart needed to change them).
-        double cheapImportPrice = await ReadHelperNumberAsync(haClient, config["HomeAssistant:CheapImportPriceEntity"] ?? "input_number.cheap_import_price", config.GetValue("Optimizer:CheapImportPrice", 0.0), ct);
-        double stretchImportPrice = await ReadHelperNumberAsync(haClient, config["HomeAssistant:StretchImportPriceEntity"] ?? "input_number.stretch_import_price", config.GetValue("Optimizer:StretchImportPrice", 0.0), ct);
+        double cheapImportPrice = await ReadHelperNumberAsync(haClient, Entities.CheapImportPriceEntity, config.GetValue("Optimizer:CheapImportPrice", 0.0), ct);
+        double stretchImportPrice = await ReadHelperNumberAsync(haClient, Entities.StretchImportPriceEntity, config.GetValue("Optimizer:StretchImportPrice", 0.0), ct);
         double? homeLoadWatts = telemetrySample.HomePowerW ?? ParseWatts(homePower);
         if (telemetrySample.EvPowerW is > 200)
             homePower += $" (includes car charging {telemetrySample.EvPowerW.Value / 1000:0.0} kW)";
@@ -515,11 +516,11 @@ public class BatteryOptimizerWorker(
         string peakText = peakSettings.Enabled ? PeakPrep.StatusText(peakSettings, peak, LocalNow) + (peakReason.Length > 0 ? " | " + peakReason : "") : "";
 
         // Force grid charge: a switch and a target SOC, both helpers. It beats the cheap and stretch rules and the floor.
-        string forceEntity = config["HomeAssistant:ForceChargeEntity"] ?? "input_boolean.force_grid_charge";
+        string forceEntity = Entities.ForceChargeEntity;
         bool forceOn = false;
         try { forceOn = string.Equals((await GetEntityStateAsync(haClient, forceEntity, ct)).Trim(), "on", StringComparison.OrdinalIgnoreCase); }
         catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogDebug(ex, "Could not read {Entity}; force grid charge counts as off.", forceEntity); }
-        double forceTarget = await ReadHelperNumberAsync(haClient, config["HomeAssistant:ForceChargeTargetEntity"] ?? "input_number.force_charge_target_soc", config.GetValue("Optimizer:ForceChargeTargetSoc", 90.0), ct);
+        double forceTarget = await ReadHelperNumberAsync(haClient, Entities.ForceChargeTargetEntity, config.GetValue("Optimizer:ForceChargeTargetSoc", 90.0), ct);
         bool forceBuying = false;
         if (forceOn)
         {

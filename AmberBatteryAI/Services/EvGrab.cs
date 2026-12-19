@@ -105,6 +105,7 @@ public record EvGrabResult(double Base, double Applied, string Reason);
 /// <summary>Writes the solar-grab threshold helper from the planner and keeps the user's value as the base. Never throws.</summary>
 public class EvGrabService(PromptStorageService promptStorage, IConfiguration config, ILogger<EvGrabService> logger)
 {
+    private EntityMap Entities => EntityMap.From(config);
     private const string StateFile = "ev-grab-state.json";
     private static readonly UTF8Encoding Utf8NoBom = new(false);
     private readonly string _directory = Path.GetDirectoryName(promptStorage.GetStoragePath()) ?? Path.GetTempPath();
@@ -115,9 +116,8 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
     /// <summary>Reads the car's SOC, charge limit and priority helper. Empty or missing entities give unknown values; never throws.</summary>
     public async Task<EvStatus> ReadStatusAsync(HttpClient ha, CancellationToken ct)
     {
-        async Task<string?> Text(string key, string fallback)
+        async Task<string?> Text(string? entity)
         {
-            string? entity = config[key] ?? fallback;
             if (string.IsNullOrWhiteSpace(entity)) return null;
             try
             {
@@ -133,12 +133,12 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
 
         double? Number(string? text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
 
-        var soc = Number(await Text("HomeAssistant:EvSocEntity", "sensor.garage_ev3_ev_battery_level"));
-        var limit = Number(await Text("HomeAssistant:EvChargeLimitEntity", "number.garage_ev3_ac_charging_limit"));
-        string? priorityText = await Text("HomeAssistant:EvPriorityEntity", "input_select.ev_charge_priority");
+        var soc = Number(await Text(Entities.EvSocEntity));
+        var limit = Number(await Text(Entities.EvChargeLimitEntity));
+        string? priorityText = await Text(Entities.EvPriorityEntity);
         bool known = priorityText is not null && !priorityText.Equals("unknown", StringComparison.OrdinalIgnoreCase) && !priorityText.Equals("unavailable", StringComparison.OrdinalIgnoreCase);
         bool? plugged = null;
-        string? plug = await Text("HomeAssistant:EvPluggedInEntity", "binary_sensor.garage_ev3_ev_battery_plug");
+        string? plug = await Text(Entities.EvPluggedInEntity);
         if (plug is not null)
         {
             if (plug.Equals("on", StringComparison.OrdinalIgnoreCase)) plugged = true;
@@ -148,7 +148,7 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
         return new EvStatus(soc, limit, known ? EvStatus.ParsePriority(priorityText) : EvPriority.NiceToHave, known ? priorityText! : "Nice to Have (helper not set)", config.GetValue("Ev:BatteryKwh", 81.0), plugged);
     }
 
-    private string Entity => config["HomeAssistant:EvGrabThresholdEntity"] ?? "input_number.ev_solar_grab_threshold";
+    private string Entity => Entities.EvGrabThresholdEntity;
 
     public async Task<EvGrabResult?> ApplyAsync(HttpClient ha, bool hold, double feedInPrice, bool solarLeft, double floorPercent, EvStatus? car, CancellationToken ct,
         double? socPercent = null, double capacityKwh = 0, double? solarSurplusKwh = null, double conservePercent = 0)

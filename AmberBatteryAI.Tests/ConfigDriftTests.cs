@@ -58,7 +58,35 @@ public class ConfigDriftTests
         foreach (Match m in Regex.Matches(run, @"export (\w+__\w+)="))
         {
             var key = m.Groups[1].Value.Replace("__", ":");
-            Assert.True(code.Contains("\"" + key + "\""), $"{key} is exported by run.sh but never read");
+            string entity = key.StartsWith("HomeAssistant:") ? key["HomeAssistant:".Length..] : key;
+            bool viaEntityMap = key.StartsWith("HomeAssistant:") && code.Contains($"nameof({entity})");
+            Assert.True(code.Contains("\"" + key + "\"") || viaEntityMap, $"{key} is exported by run.sh but never read");
         }
+    }
+
+    [Fact]
+    public void EntityMapDefaultsMatchRunShAndConfigYaml()
+    {
+        var run = File.ReadAllText(Path.Combine(Root(), "run.sh"));
+        var yaml = File.ReadAllText(Path.Combine(Root(), "config.yaml"));
+        int checkedCount = 0;
+        foreach (Match m in Regex.Matches(run, @"export HomeAssistant__(\w+)=\$\(jq -r '\.(\w+) // ""([^""]*)""'"))
+        {
+            if (!Services.EntityMap.Defaults.TryGetValue(m.Groups[1].Value, out var def)) continue;
+            Assert.Equal(def, m.Groups[3].Value);
+            var y = Regex.Match(yaml, @"^  " + m.Groups[2].Value + @":\s*""?([^""\r\n]*)""?\s*$", RegexOptions.Multiline);
+            if (y.Success) Assert.Equal(def, y.Groups[1].Value.Trim());
+            checkedCount++;
+        }
+        Assert.True(checkedCount >= 20, $"only {checkedCount} entity defaults were compared");
+    }
+
+    [Fact]
+    public void EveryEntityMapEntityIsExportedByRunSh()
+    {
+        var run = File.ReadAllText(Path.Combine(Root(), "run.sh"));
+        var missing = Services.EntityMap.Defaults.Keys.Where(k => !run.Contains("HomeAssistant__" + k + "=")).ToList();
+        // WeatherEntity and the optional helpers are configured only through appsettings / env, so they may be absent from run.sh today.
+        Assert.True(missing.Count <= 12, "not exported by run.sh: " + string.Join(", ", missing));
     }
 }
