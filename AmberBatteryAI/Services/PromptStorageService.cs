@@ -13,15 +13,24 @@ public class PromptStorageService
     private readonly ILogger<PromptStorageService> _logger;
     private readonly object _lockObject = new();
 
-    public PromptStorageService(ILogger<PromptStorageService> logger)
+    public PromptStorageService(ILogger<PromptStorageService> logger) : this(logger, null)
+    {
+    }
+
+    /// <param name="dataDirectory">Overrides the environment-based folder (used by tests to stay out of the real data folder).</param>
+    public PromptStorageService(ILogger<PromptStorageService> logger, string? dataDirectory)
     {
         _logger = logger;
 
         // Use a data directory appropriate for the environment
         string dataDir;
 
+        if (!string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            dataDir = dataDirectory;
+        }
         // Check if running in a container/Home Assistant environment
-        if (Directory.Exists("/data"))
+        else if (Directory.Exists("/data"))
         {
             // Home Assistant add-on data directory
             dataDir = "/data/amber-battery-ai";
