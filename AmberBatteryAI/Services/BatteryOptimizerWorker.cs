@@ -326,8 +326,11 @@ public class BatteryOptimizerWorker(
             return;
         }
 
-        var generalSummary = await GetCompactAmberForecastAsync(haClient, generalEntity, forecastHours, ct);
-        var feedInSummary = await GetCompactAmberForecastAsync(haClient, feedInEntity, forecastHours, ct);
+        IAmberAdapter amber = new AmberAdapter(haClient);
+        var generalSeries = await amber.ReadAsync(generalEntity, ct);
+        var feedInSeries = await amber.ReadAsync(feedInEntity, ct);
+        var generalSummary = generalSeries.Compact(clock.GetUtcNow(), forecastHours);
+        var feedInSummary = feedInSeries.Compact(clock.GetUtcNow(), forecastHours);
         var weatherSummary = await GetCompactWeatherAsync(haClient, weatherEntity, forecastHours, logger, ct);
 
         string solarSummary = await GetCompactSolcastForecastAsync(
@@ -393,8 +396,8 @@ public class BatteryOptimizerWorker(
         double stopMarginPoints = Math.Clamp(config.GetValue("Optimizer:ExportStopMarginPoints", 2.0), 0, 10);
         var forecastBias = config.GetValue("Optimizer:ForecastBiasAdjustEnabled", false) ? telemetryHistory.ReadBias() : null;
 
-        var tomorrowFeedIn = await ReadPriceForecastAsync(haClient, feedInEntity, ct);
-        var tomorrowImport = await ReadPriceForecastAsync(haClient, generalEntity, ct);
+        var tomorrowFeedIn = OutlookPoints(feedInSeries);
+        var tomorrowImport = OutlookPoints(generalSeries);
         var tomorrowOutlook = TomorrowOutlook.Build(LocalNow, solarSlots, tomorrowFeedIn, tomorrowImport, DaytimeLoadKw, batteryCapacityKwh, conservePercent, solarConfidence);
         solarSummary += " | " + tomorrowOutlook.Text;
 
@@ -446,7 +449,7 @@ public class BatteryOptimizerWorker(
         }
         var midday = MiddayExport.From(config);
         var middayStatus = MiddayExport.Assess(midday.Enabled ? telemetryHistory.BuildMiddayExportKwh(midday) : 0, midday, clock.GetLocalNow());
-        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = await BuildComputedValuesAsync(haClient, soc, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, hotWaterFull.ReserveKwh, exportPowerKw, feedInEntity, forecastHours, exportPriceHysteresis, homeLoadWatts, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, keepNote, stopMarginPoints, forecastBias, ct);
+        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = BuildComputedValues(feedInSeries, soc, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, hotWaterFull.ReserveKwh, exportPowerKw, forecastHours, exportPriceHysteresis, homeLoadWatts, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, keepNote, stopMarginPoints, forecastBias, ct);
         string exportPriceHysteresisText = F(exportPriceHysteresis);
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)
             ? ExportPricePlanner.EffectiveSellFloor(sugForFloor, exportPriceHysteresis).ToString("0.000", CultureInfo.InvariantCulture)
@@ -996,97 +999,8 @@ public class BatteryOptimizerWorker(
     }
 
 
-    private async Task<List<PricePoint>> ReadPriceForecastAsync(HttpClient client, string entityId, CancellationToken ct)
-    {
-        try
-        {
-            var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            if (json.TryGetProperty("attributes", out var attrs) && TelemetryReader.ParseForecast(attrs, clock.GetLocalNow(), 48) is { } forecast)
-                return forecast.Select(p => new PricePoint(p.Time, p.Price)).ToList();
-        }
-        catch (Exception) when (!ct.IsCancellationRequested)
-        {
-            // The outlook is optional context; the decision continues without it.
-        }
-
-        return new List<PricePoint>();
-    }
-
-    private async Task<string> GetCompactAmberForecastAsync(HttpClient client, string entityId, int hoursAhead, CancellationToken ct)
-    {
-        var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-        string currentState = json.GetProperty("state").GetString() ?? "unknown";
-
-        if (!json.TryGetProperty("attributes", out var attrs))
-            return $"Current=${currentState}";
-
-        string descriptor = attrs.TryGetProperty("descriptor", out var descProp)
-            ? descProp.GetString() ?? ""
-            : "";
-
-        if (!attrs.TryGetProperty("forecast", out var forecastArray) ||
-            forecastArray.ValueKind != JsonValueKind.Array ||
-            forecastArray.GetArrayLength() == 0)
-        {
-            return string.IsNullOrEmpty(descriptor)
-                ? $"Current=${currentState}"
-                : $"Current=${currentState} ({descriptor})";
-        }
-
-        var now = clock.GetUtcNow();
-        var cutoff = now.AddHours(hoursAhead);
-        var intervals = new List<(DateTimeOffset LocalTime, double Value)>();
-
-        foreach (var item in forecastArray.EnumerateArray())
-        {
-            if (!item.TryGetProperty("time", out var timeProp) ||
-                !DateTimeOffset.TryParse(timeProp.GetString(), out var parsedTime))
-                continue;
-
-            if (parsedTime < now.AddMinutes(-5))
-                continue;
-            if (parsedTime > cutoff)
-                break;
-
-            double val = 0;
-            if (item.TryGetProperty("value", out var valProp))
-            {
-                if (valProp.ValueKind == JsonValueKind.Number)
-                    val = valProp.GetDouble();
-                else if (valProp.ValueKind == JsonValueKind.String)
-                    double.TryParse(valProp.GetString(), out val);
-            }
-
-            intervals.Add((parsedTime.ToLocalTime(), val));
-        }
-
-        if (intervals.Count == 0)
-            return $"Current=${currentState} ({descriptor})";
-
-        var fineCutoff = now.AddMinutes(30);
-        var halfHourBuckets = intervals
-            .GroupBy(x =>
-            {
-                int bucketMinutes = x.LocalTime < fineCutoff ? 5 : 30;
-                return new DateTime(x.LocalTime.Year, x.LocalTime.Month, x.LocalTime.Day, x.LocalTime.Hour, (x.LocalTime.Minute / bucketMinutes) * bucketMinutes, 0);
-            })
-            .Select(g =>
-            {
-                double avg = Math.Round(g.Average(x => x.Value), 3);
-                double max = Math.Round(g.Max(x => x.Value), 3);
-                string label = g.Key.ToString("HH:mm");
-
-                return (max - avg) >= 0.05
-                    ? $"{label}=avg${avg}/max${max}"
-                    : $"{label}=${avg}";
-            });
-
-        string currentHeader = string.IsNullOrEmpty(descriptor)
-            ? $"Current=${currentState}"
-            : $"Current=${currentState} ({descriptor})";
-
-        return $"{currentHeader} | Next {hoursAhead}h: [{string.Join(", ", halfHourBuckets)}]";
-    }
+    private List<PricePoint> OutlookPoints(PriceSeries series) =>
+        series.Points(clock.GetLocalNow(), 48)?.Select(p => new PricePoint(p.Time, p.Price)).ToList() ?? new List<PricePoint>();
 
     private async Task<string> GetCompactWeatherAsync(HttpClient client, string entityId, int hoursAhead, ILogger logger, CancellationToken ct)
     {
@@ -1169,15 +1083,13 @@ public class BatteryOptimizerWorker(
         }
     }
 
-    private async Task<(string FloorKwh, string SurplusKwh, string BestWindow, string SuggestedExportPrice, string SuggestedExportPowerLimit, bool LookAheadHold, LeverEnvelope? Envelope)> BuildComputedValuesAsync(
-        HttpClient client,
+    private (string FloorKwh, string SurplusKwh, string BestWindow, string SuggestedExportPrice, string SuggestedExportPowerLimit, bool LookAheadHold, LeverEnvelope? Envelope) BuildComputedValues(PriceSeries feedIn,
         string soc,
         double batteryCapacityKwh,
         double remainingSolarKwh,
         double avgLoadKw,
         double heatingReserveKwh,
         double exportPowerKw,
-        string feedInEntity,
         int hoursAhead,
         double exportPriceHysteresis,
         double? homeLoadWatts,
@@ -1205,7 +1117,7 @@ public class BatteryOptimizerWorker(
         double floorKwh = CalculateFloorKwh(batteryCapacityKwh, remainingSolarKwh, avgLoadKw, heatingReserveKwh, LocalNow, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw);
         double surplusKwh = Math.Max(0, Math.Round(storedKwh - floorKwh - refillReserveKwh, 2));
         double sellableKwh = Math.Max(0, SocPlanner.SellableKwh(storedKwh, floorKwh, batteryCapacityKwh, stopMarginPoints) - refillReserveKwh);
-        var (bestWindow, suggested, powerLimit, hold, envelope) = await GetBestFeedInWindowAsync(client, feedInEntity, hoursAhead, sellableKwh, surplusKwh, exportPowerKw, exportPriceHysteresis, homeLoadWatts, maxExportWatts, coverHours, midday, middayPenaltyActive, peak, laterCutoff, forecastBias, ct);
+        var (bestWindow, suggested, powerLimit, hold, envelope) = GetBestFeedInWindow(feedIn, hoursAhead, sellableKwh, surplusKwh, exportPowerKw, exportPriceHysteresis, homeLoadWatts, maxExportWatts, coverHours, midday, middayPenaltyActive, peak, laterCutoff, forecastBias, ct);
 
         if (refillReserveKwh > 0 && bestWindow.Length > 0 && bestWindow != "unknown" && bestWindow != "unavailable")
             bestWindow += $" | keeping {refillReserveKwh:0.##} kWh above the floor because {keepNote}; the rest is sold tonight";
@@ -1232,44 +1144,12 @@ public class BatteryOptimizerWorker(
         return SocPlanner.FloorKwh(capacityKwh, avgLoadKw, netSolarKwh, heatingReserveKwh, hour, conservePercent);
     }
 
-    private async Task<(string Window, string Suggested, string PowerLimit, bool Hold, LeverEnvelope? Envelope)> GetBestFeedInWindowAsync(HttpClient client, string feedInEntity, int hoursAhead, double sellableKwh, double surplusKwh, double exportPowerKw, double exportPriceHysteresis, double? homeLoadWatts, double maxExportWatts, double coverHours, MiddayExport.Settings midday, bool middayPenaltyActive, PeakPrep.Peak? peak, DateTimeOffset? laterCutoff, ForecastBiasReport? forecastBias, CancellationToken ct)
+    private (string Window, string Suggested, string PowerLimit, bool Hold, LeverEnvelope? Envelope) GetBestFeedInWindow(PriceSeries feedIn, int hoursAhead, double sellableKwh, double surplusKwh, double exportPowerKw, double exportPriceHysteresis, double? homeLoadWatts, double maxExportWatts, double coverHours, MiddayExport.Settings midday, bool middayPenaltyActive, PeakPrep.Peak? peak, DateTimeOffset? laterCutoff, ForecastBiasReport? forecastBias, CancellationToken ct)
     {
         try
         {
-            var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{feedInEntity}", ct);
-            if (!json.TryGetProperty("attributes", out var attrs) ||
-                !attrs.TryGetProperty("forecast", out var forecastArray) ||
-                forecastArray.ValueKind != JsonValueKind.Array)
-            {
-                return ("unknown", "unknown", "unknown", false, null);
-            }
-
             var now = clock.GetUtcNow();
-            var cutoff = now.AddHours(hoursAhead);
-            var slots = new List<(DateTimeOffset Time, double Value)>();
-
-            foreach (var item in forecastArray.EnumerateArray())
-            {
-                if (!item.TryGetProperty("time", out var timeProp) ||
-                    !DateTimeOffset.TryParse(timeProp.GetString(), out var parsedTime))
-                    continue;
-
-                if (parsedTime < now)
-                    continue;
-                if (parsedTime > cutoff)
-                    break;
-
-                double val = 0;
-                if (item.TryGetProperty("value", out var valProp))
-                {
-                    if (valProp.ValueKind == JsonValueKind.Number)
-                        val = valProp.GetDouble();
-                    else if (valProp.ValueKind == JsonValueKind.String)
-                        double.TryParse(valProp.GetString(), out val);
-                }
-
-                slots.Add((parsedTime, val));
-            }
+            var slots = feedIn.PlannerSlots(now, hoursAhead);
 
             if (slots.Count == 0)
                 return ("unknown", "unknown", "unknown", false, null);
@@ -1285,7 +1165,7 @@ public class BatteryOptimizerWorker(
             if (suggested is null)
                 return ("unknown", "unknown", "unknown", false, null);
 
-            double? livePrice = double.TryParse(json.TryGetProperty("state", out var st) ? st.GetString() : null, NumberStyles.Float, CultureInfo.InvariantCulture, out double lp) ? lp - penaltyNow : null;
+            double? livePrice = feedIn.LivePrice - penaltyNow;
             var look = ExportPricePlanner.CompareWithLater(plannerSlots, now, exportPowerKw, livePrice, sellableKwh);
             // Before a premium sell window (see PeakPrep) keep the energy for it unless the live price is a spike or close to the peak.
             if (!look.Hold && peak is not null && livePrice is double liveForPeak && PeakPrep.ShouldHold(peak, look.NowPrice, liveForPeak + penaltyNow))
