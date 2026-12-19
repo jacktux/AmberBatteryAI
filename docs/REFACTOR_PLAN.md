@@ -148,9 +148,9 @@ Invariants kept (from catalog): W1, W2, E6, E7, E10, F9, H3, C1, A6.
 Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tests` green, no behaviour change unless noted.
 
 ### Phase 0 — Safety net
-- [ ] 0.1 Add `OptimizationCycleGoldenTests`: fake `HttpMessageHandler` serving recorded HA JSON (3 fixtures: normal day, feed-in spike, force charge) and a fake AI response; assert `DecisionLogEntry.Applied` + `Overrides`. Requires only a test seam: make `CreateHaClient`/AI `HttpClient` come from `IHttpClientFactory` named clients (no logic change).
-- [ ] 0.2 Inject `TimeProvider` into the worker (`TimeProvider.System` in DI; `FakeTimeProvider` in tests). Replace `DateTime.Now` in the worker only.
-- [ ] 0.3 Add one test per catalog invariant not already covered (W1, W2, E6, E7, E10, G2, H3).
+- [x] 0.1 Add `OptimizationCycleGoldenTests`: fake `HttpMessageHandler` serving recorded HA JSON (3 fixtures: normal day, feed-in spike, force charge) and a fake AI response; assert `DecisionLogEntry.Applied` + `Overrides`. Requires only a test seam: make `CreateHaClient`/AI `HttpClient` come from `IHttpClientFactory` named clients (no logic change).
+- [x] 0.2 Inject `TimeProvider` into the worker (`TimeProvider.System` in DI; `FakeTimeProvider` in tests). Replace `DateTime.Now` in the worker only.
+- [x] 0.3 Add one test per catalog invariant not already covered (W1, W2, E6, E7, E10, G2, H3).
 
 ### Phase 1 — Infrastructure seams (I/O out of the worker)
 - [ ] 1.1 `EntityMap` options class bound from `HomeAssistant:*`; replace inline `config[...] ?? "..."`. Extend `ConfigDriftTests` to compare `EntityMap` defaults with `config.yaml`.
