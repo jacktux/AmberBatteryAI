@@ -1,6 +1,6 @@
 name: Amber Battery AI
 description: AI-powered wholesale electricity arbitrage optimizer for Sigenstor and Amber Express
-version: "1.29.0"
+version: "1.29.1"
 slug: amber_battery_ai
 init: false
 arch:
@@ -50,6 +50,8 @@ options:
   hot_water_full_min_soc: 35
   hot_water_full_margin_kwh: 3
   hot_water_solar_scaling: true
+  no_loss_sell_enabled: true
+  no_loss_sell_hours: 8
   solar_confidence: 0.6
   solar_forecast_tomorrow_entity: "sensor.solcast_pv_forecast_forecast_tomorrow"
   morning_solar_start_hour: 7.5
@@ -142,6 +144,8 @@ schema:
   hot_water_full_min_soc: int(25,100)?
   hot_water_full_margin_kwh: float(0,20)?
   hot_water_solar_scaling: bool?
+  no_loss_sell_enabled: bool?
+  no_loss_sell_hours: float(1,24)?
   solar_confidence: float(0.1,1)?
   solar_forecast_tomorrow_entity: str?
   morning_solar_start_hour: float(6,10)?

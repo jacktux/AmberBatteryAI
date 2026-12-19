@@ -427,9 +427,21 @@ public class BatteryOptimizerWorker(
         var laterCutoff = RefillHorizon.Cutoff(DateTime.Now, tomorrowOutlook.SolarKwh > 0, solarSlots, avgLoadKw, DaytimeLoadKw, solarConfidence, morningSolarStartHour, morningLoadKw);
         // What tomorrow's solar cannot replace stays in the battery; everything else above the floor can be sold tonight.
         double refillReserveKwh = laterCutoff is null || !config.GetValue("Optimizer:RefillKeepEnabled", false) ? 0 : RefillHorizon.KeepKwh(tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh);
+        // Energy bought recently is not sold below its break-even price: keep it above the floor while the live price is lower.
+        string keepNote = "tomorrow's solar cannot fully refill the battery";
+        if (config.GetValue("Optimizer:NoLossSellEnabled", true))
+        {
+            var bought = BoughtEnergy.Compute(telemetryHistory.Read(2), DateTimeOffset.Now, config.GetValue("Optimizer:NoLossSellHours", 8.0));
+            double keepBought = BoughtEnergy.KeepKwh(bought, telemetrySample.FeedInPrice, ExportPricePlanner.ExtremeSpikeDollars);
+            if (keepBought > 0)
+            {
+                refillReserveKwh += keepBought;
+                keepNote = $"{keepBought:0.#} kWh was bought from the grid at about ${bought.AvgPrice:0.###} and the live feed-in ${telemetrySample.FeedInPrice:0.###} is below its break-even ${bought.BreakEvenFeedIn():0.###}";
+            }
+        }
         var midday = MiddayExport.From(config);
         var middayStatus = MiddayExport.Assess(midday.Enabled ? telemetryHistory.BuildMiddayExportKwh(midday) : 0, midday, DateTimeOffset.Now);
-        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = await BuildComputedValuesAsync(haClient, soc, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, hotWaterFull.ReserveKwh, exportPowerKw, feedInEntity, forecastHours, exportPriceHysteresis, homeLoadWatts, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, stopMarginPoints, forecastBias, ct);
+        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = await BuildComputedValuesAsync(haClient, soc, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, hotWaterFull.ReserveKwh, exportPowerKw, feedInEntity, forecastHours, exportPriceHysteresis, homeLoadWatts, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, keepNote, stopMarginPoints, forecastBias, ct);
         string exportPriceHysteresisText = F(exportPriceHysteresis);
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)
             ? ExportPricePlanner.EffectiveSellFloor(sugForFloor, exportPriceHysteresis).ToString("0.000", CultureInfo.InvariantCulture)
@@ -1221,6 +1233,7 @@ public class BatteryOptimizerWorker(
         PeakPrep.Peak? peak,
         DateTimeOffset? laterCutoff,
         double refillReserveKwh,
+        string keepNote,
         double stopMarginPoints,
         ForecastBiasReport? forecastBias,
         CancellationToken ct)
@@ -1235,7 +1248,7 @@ public class BatteryOptimizerWorker(
         var (bestWindow, suggested, powerLimit, hold, envelope) = await GetBestFeedInWindowAsync(client, feedInEntity, hoursAhead, sellableKwh, surplusKwh, exportPowerKw, exportPriceHysteresis, homeLoadWatts, maxExportWatts, coverHours, midday, middayPenaltyActive, peak, laterCutoff, forecastBias, ct);
 
         if (refillReserveKwh > 0 && bestWindow.Length > 0 && bestWindow != "unknown" && bestWindow != "unavailable")
-            bestWindow += $" | keeping {refillReserveKwh:0.##} kWh above the floor because tomorrow's solar cannot fully refill the battery; the rest is sold tonight";
+            bestWindow += $" | keeping {refillReserveKwh:0.##} kWh above the floor because {keepNote}; the rest is sold tonight";
         return (floorKwh.ToString("0.##"), surplusKwh.ToString("0.##"), bestWindow, suggested, powerLimit, hold, envelope);
     }
 

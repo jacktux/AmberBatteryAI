@@ -188,6 +188,12 @@ configuration:
   hot_water_full_margin_kwh:
     name: "Hot water Full: margin (kWh)"
     description: "Extra energy the projected battery at 18:00 must have above what the 06:00 target needs before Full is allowed (0 = the old check)."
+  no_loss_sell_enabled:
+    name: "Do not sell bought energy at a loss"
+    description: "Energy bought from the grid into the battery in the last few hours is kept above the floor while the live feed-in price is below its break-even (average buy price / 0.9). A feed-in spike above $1.00 still sells."
+  no_loss_sell_hours:
+    name: "No-loss sell look-back (hours)"
+    description: "How far back grid purchases count as energy that should not be sold below its break-even price."
   hot_water_solar_scaling:
     name: "Hot water Full: scale solar by what arrived"
     description: "Multiply the remaining Solcast forecast by the share of forecast solar that actually arrived in the last hour (never raises it), so a poor solar day does not heat to Full."

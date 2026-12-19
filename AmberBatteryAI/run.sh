@@ -68,6 +68,8 @@ if [ -f "$OPTIONS_FILE" ]; then
   export Optimizer__PeakResellMinMargin=$(jq -r '.peak_resell_min_margin // 0.01' "$OPTIONS_FILE")
   export Optimizer__HotWaterFullMinSoc=$(jq -r '.hot_water_full_min_soc // 35' "$OPTIONS_FILE")
   export Optimizer__HotWaterFullMarginKwh=$(jq -r '.hot_water_full_margin_kwh // 3' "$OPTIONS_FILE")
+  export Optimizer__NoLossSellEnabled=$(jq -r 'if .no_loss_sell_enabled == null then true else .no_loss_sell_enabled end' "$OPTIONS_FILE")
+  export Optimizer__NoLossSellHours=$(jq -r '.no_loss_sell_hours // 8' "$OPTIONS_FILE")
   export Optimizer__HotWaterSolarScaling=$(jq -r 'if .hot_water_solar_scaling == null then true else .hot_water_solar_scaling end' "$OPTIONS_FILE")
   export Optimizer__PeakPaceEnabled=$(jq -r 'if .peak_pace_enabled == null then false else .peak_pace_enabled end' "$OPTIONS_FILE")
   export Optimizer__PeakPaceEndMarginMinutes=$(jq -r '.peak_pace_end_margin_minutes // 10' "$OPTIONS_FILE")

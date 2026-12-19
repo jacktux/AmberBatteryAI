@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.1
+
+### Added
+- Bought energy is no longer sold at a loss (`no_loss_sell_enabled`, on by default; `no_loss_sell_hours`, 8). The add-on adds up the grid energy that went into the battery in the last 8 hours from the telemetry samples (grid import that matched battery charging, 0.5 kWh or more) and its average buy price. While the live feed-in price is below that price / 0.9 (the break-even after the round trip), that much energy is kept above the floor, so a small surplus over a moving floor is not sold cheaply. On 19 Dec it bought about 4 kWh at $0.177-0.185 for tonight and then sold 1.2 kWh at $0.088. A feed-in spike above $1.00 still sells, and when the price reaches the break-even the energy is released. The notes say how much is being kept and why.
+
 ## 1.29.0
 
 ### Changed
