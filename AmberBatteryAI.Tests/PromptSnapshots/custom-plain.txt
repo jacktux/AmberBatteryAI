@@ -1,0 +1,22 @@
+Just be careful.
+
+OUTPUT:
+Respond with a single JSON object only. No markdown, no text outside the JSON.
+Use exactly these property names:
+{
+  "mode": "CHARGE" | "DISCHARGE" | "SELF CONSUME",
+  "export_price": number,
+  "export_stop_soc": number,
+  "export_power_limit": number,
+  "import_price": number,
+  "import_stop_soc": number,
+  "import_power_limit": number,
+  "hot_water": "OFF" | "MINIMAL" | "FULL",
+  "reasoning": string
+}
+- export_price and import_price are in $/kWh.
+- export_stop_soc and import_stop_soc are percentages between 0 and 100.
+- export_power_limit and import_power_limit are in watts.
+- export_power_limit must be suggested_export_power_limit from COMPUTED VALUES, copied unchanged.
+- hot_water is the HOT WATER section result.
+- reasoning must cover every DECISION STEP in 180 words or fewer.

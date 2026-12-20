@@ -179,7 +179,7 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 - [x] 4.4 Lever log and applied-note formatters (A4, A5).
 
 ### Phase 5 — Prompt
-- [ ] 5.1 `PromptModel` + `PromptRenderer`; placeholder dictionary covers default and custom prompts; same output bytes (snapshot test of rendered prompt).
+- [x] 5.1 `PromptModel` + `PromptRenderer`; placeholder dictionary covers default and custom prompts; same output bytes (snapshot test of rendered prompt).
 
 ### Phase 6 — Worker slim-down
 - [ ] 6.1 `OptimizationCycle` service; worker only loops/triggers (W3, W5).

@@ -163,7 +163,7 @@ internal static class CycleHarness
         return ha;
     }
 
-    public static async Task<CycleResult> RunAsync(FakeHaHandler ha, DateTimeOffset now, Dictionary<string, string?>? extra = null)
+    public static async Task<CycleResult> RunAsync(FakeHaHandler ha, DateTimeOffset now, Dictionary<string, string?>? extra = null, string? customPrompt = null)
     {
         string dir = Path.Combine(Path.GetTempPath(), "amber-golden-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -187,6 +187,7 @@ internal static class CycleHarness
             var factory = new FakeHttpClientFactory(ha);
             var storage = new PromptStorageService(NullLogger<PromptStorageService>.Instance, dir);
             var state = new OptimizerState(storage);
+            if (customPrompt is not null) state.SetCustomPrompt(customPrompt);
             var history = new DecisionHistoryService(storage, config, NullLogger<DecisionHistoryService>.Instance);
             var reader = new TelemetryReader(factory, config, NullLogger<TelemetryReader>.Instance);
             var telemetryHistory = new TelemetryHistoryService(storage, history, config, NullLogger<TelemetryHistoryService>.Instance);

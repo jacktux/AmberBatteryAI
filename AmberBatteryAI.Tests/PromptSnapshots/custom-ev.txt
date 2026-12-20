@@ -1,0 +1,48 @@
+hours=12
+now=DATE 12:00 +11:00
+soc=80
+budget=32 kWh stored of 40 kWh total (20 kWh usable above 30% floor; 8 kWh needed to reach 100%)
+bat=0 W
+home=800 W (car SOC 45%, limit 80%: the car still needs about 28.4 kWh; priority: Must Charge)
+grid=On grid
+general=Current=$0.2 | Next 12h: [12:30=$0.2, 13:00=$0.2, 13:30=$0.2, 14:00=$0.2, 14:30=$0.2, 15:00=$0.2, 15:30=$0.2, 16:00=$0.2, 16:30=$0.2, 17:00=$0.2, 17:30=$0.2, 18:00=$0.2, 18:30=$0.2, 19:00=$0.2, 19:30=$0.2, 20:00=$0.2, 20:30=$0.2, 21:00=$0.2, 21:30=$0.2, 22:00=$0.2, 22:30=$0.2, 23:00=$0.2, 23:30=$0.2, 00:00=$0.2]
+feedin=Current=$0.1 | Next 12h: [12:30=$0.1, 13:00=$0.1, 13:30=$0.1, 14:00=$0.1, 14:30=$0.1, 15:00=$0.1, 15:30=$0.1, 16:00=$0.1, 16:30=$0.1, 17:00=$0.3, 17:30=$0.3, 18:00=$0.3, 18:30=$0.3, 19:00=$0.3, 19:30=$0.1, 20:00=$0.1, 20:30=$0.1, 21:00=$0.1, 21:30=$0.1, 22:00=$0.1, 22:30=$0.1, 23:00=$0.1, 23:30=$0.1, 00:00=$0.1]
+weather=unavailable
+solar=Remaining today=12kWh | Next 12h solar: [11:30=3kW, 12:00=3kW, 12:30=3kW, 13:00=3kW, 13:30=3kW, 14:00=3kW, 14:30=3kW, 15:00=3kW, 15:30=3kW, 16:00=3kW, 16:30=3kW, 17:00=3kW, 17:30=3kW] | Tomorrow outlook: Solcast 40 kWh (peak 4 kW), about 11.6 kWh left after the house (with haircut and confidence). Battery room from the 30% conserve target is 28 kWh, so tomorrow's solar cannot fully refill it. Amber tomorrow: feed-in mean 0.100 $/kWh, best 0.100 at 00:00; import mean 0.200 $/kWh, cheapest 0.200 at 00:00. Tomorrow's solar will not refill the battery on its own, so energy sold tonight may have to be bought back; weigh that against tonight's price.
+hw=55 °C
+floor=21.18
+surplus=10.82
+window=17:00 @ $0.3/kWh (30-min average) | look-ahead: HOLD - now $0.1/kWh (30-min average) vs best later 17:00 $0.3/kWh ($0.27 after the distance discount); the later window pays more | export ramp: 15000 W (sized for the moment the live price reaches export_price)
+price=0.300
+limit=15000
+hwfull=NO - 06:00 target at risk (needs a 3 kWh margin): heating 55 C to 80 C needs about 3 kWh, leaving a projected 7.3 kWh at 18:00, with the car taking about 22.2 kWh (Must Charge) against the 22.8 kWh needed to reach 30% at 06:00
+start=57
+minstop=83
+hyst=0.02
+sellfloor=0.280
+conserve=30
+unchanged={{conserveSoc}}
+peak=not applicable (peak prep is off)
+midday=not applicable (no midday export penalty)
+  trailing spaces and newline
+
+OUTPUT:
+Respond with a single JSON object only. No markdown, no text outside the JSON.
+Use exactly these property names:
+{
+  "mode": "CHARGE" | "DISCHARGE" | "SELF CONSUME",
+  "export_price": number,
+  "export_stop_soc": number,
+  "export_power_limit": number,
+  "import_price": number,
+  "import_stop_soc": number,
+  "import_power_limit": number,
+  "hot_water": "OFF" | "MINIMAL" | "FULL",
+  "reasoning": string
+}
+- export_price and import_price are in $/kWh.
+- export_stop_soc and import_stop_soc are percentages between 0 and 100.
+- export_power_limit and import_power_limit are in watts.
+- export_power_limit must be suggested_export_power_limit from COMPUTED VALUES, copied unchanged.
+- hot_water is the HOT WATER section result.
+- reasoning must cover every DECISION STEP in 180 words or fewer.
