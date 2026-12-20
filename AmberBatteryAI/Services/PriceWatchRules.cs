@@ -9,7 +9,7 @@ namespace AmberBatteryAI.Services;
 /// </summary>
 public static class PriceWatchRules
 {
-    public const double SpikeDollars = 1.00;
+    public const double SpikeDollars = SpikePolicy.ExtremeSpikeDollars;
     public static readonly TimeSpan SpikeCooldown = TimeSpan.FromMinutes(1);
 
     /// <summary>A forecast point older than this no longer describes the current price.</summary>

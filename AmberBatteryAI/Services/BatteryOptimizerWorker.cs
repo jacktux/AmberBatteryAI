@@ -546,11 +546,6 @@ public class BatteryOptimizerWorker(
 
         var aiDecision = decision;
         var aiLevers = AiLevers.TryParse(aiDecision.Levers);
-        LeverResult? leverResult = null;
-        bool leverApplied = false;
-        bool spikeApplied = false;
-        double codeStopSoc = 0;
-        var overrides = new List<string>();
         _pending = entry = entry with { AiResponse = aiDecision };
 
         string currentFeedInState;
@@ -564,206 +559,39 @@ public class BatteryOptimizerWorker(
             currentFeedInState = "unknown";
         }
 
-        bool feedInSpike = double.TryParse(currentFeedInState, NumberStyles.Float, CultureInfo.InvariantCulture, out double currentFeedIn)
-            && currentFeedIn > ExportPricePlanner.ExtremeSpikeDollars;
-
-        if (feedInSpike)
+        var composed = DecisionComposer.Compose(new ComposeInput
         {
-            // Sell into the spike down to the hard floor; the price stays at or below live so the export starts.
-            double spikePrice = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double spikeSuggested)
-                ? Math.Round(Math.Min(spikeSuggested, currentFeedIn), 3)
-                : Math.Round(currentFeedIn, 3);
-            decision = decision with { ExportPrice = spikePrice, ExportStopSoc = SocPlanner.EffectiveHardFloorPercent(conservePercent) + 2 };
-            spikeApplied = true;
-            overrides.Add($"Feed-in spike (${F(currentFeedIn)}/kWh): export_price {F(spikePrice)}, export_stop_soc {F(decision.ExportStopSoc)} (hard floor + 2); the floor is not applied.");
-        }
-        else if (floorParsed && double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double suggestedPrice))
-        {
-            codeStopSoc = exportStop.Unclamped;
-            decision = decision with
-            {
-                ExportPrice = suggestedPrice,
-                ExportStopSoc = codeStopSoc
-            };
-
-            // The model's levers move the export price, strategy and reserve only inside the envelope computed before it answered.
-            if (authority != AiAuthority.Off && leverEnvelope is not null)
-            {
-                double surplusNow = double.TryParse(surplusKwh, NumberStyles.Float, CultureInfo.InvariantCulture, out double sv) ? sv : 0;
-                bool canSell = surplusNow > 0 && socNow > SocPlanner.ExportStartSoc(plannedExportStopSoc, exportSocHysteresis);
-                leverResult = LeverPlanner.Evaluate(leverEnvelope, aiLevers, canSell);
-                if (authority == AiAuthority.On)
-                {
-                    leverApplied = true;
-                    decision = decision with { ExportPrice = leverResult.ExportPrice, ExportStopSoc = Math.Min(100.0, codeStopSoc + leverResult.ReservePoints) };
-                    lookAheadHold = leverResult.Hold;
-                    if (leverResult.Differs)
-                        overrides.Add($"AI levers: {leverResult.Strategy}, export_price {F(leverResult.ExportPrice)}{(leverResult.ReservePoints > 0 ? $", +{F(leverResult.ReservePoints)} points reserve" : "")} (look-ahead said {(leverEnvelope.CodeHold ? "HOLD" : "SELL NOW")} at {F(leverEnvelope.CodeThreshold + leverEnvelope.PriceOffset)})");
-                }
-            }
-
-            if (Math.Abs(decision.ExportPrice - aiDecision.ExportPrice) > 0.0005)
-                overrides.Add($"export_price {F(aiDecision.ExportPrice)} -> {F(decision.ExportPrice)} (computed)");
-            if (Math.Abs(decision.ExportStopSoc - aiDecision.ExportStopSoc) > 0.5)
-                overrides.Add($"export_stop_soc {F(aiDecision.ExportStopSoc)} -> {F(decision.ExportStopSoc)} (computed floor + {stopMarginPoints:0.#})");
-        }
-        else
-        {
+            Ai = aiDecision, Levers = aiLevers, Authority = authority, Envelope = leverEnvelope,
+            LiveFeedIn = SnapshotSource.ParseInvariant(currentFeedInState), FloorParsed = floorParsed,
+            SuggestedExportPrice = SnapshotSource.ParseInvariant(suggestedExportPrice),
+            SuggestedExportLimit = int.TryParse(suggestedExportPowerLimit, NumberStyles.Integer, CultureInfo.InvariantCulture, out int suggestedLimit) ? suggestedLimit : null,
+            SurplusKwh = SnapshotSource.ParseInvariant(surplusKwh), SocNow = socNow, ConservePercent = conservePercent, StopMarginPoints = stopMarginPoints,
+            CodeStopSoc = exportStop.Unclamped, PlannedExportStopSoc = plannedExportStopSoc, ExportSocHysteresis = exportSocHysteresis, ImportSocHysteresis = importSocHysteresis,
+            LookAheadHold = lookAheadHold, PeakSettings = peakSettings, LocalNow = LocalNow, HomeLoadWatts = homeLoadWatts,
+            GridBuy = gridBuyPlan, ForceBuying = forceBuying, GridBuyPowerWatts = config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0),
+            CurrentImportState = currentImportState, ImportMinStopSoc = importMinStopSoc,
+            HotWaterOption = NormalizeHotWaterOption(decision.HotWater), HotWaterFullOk = hotWaterFull.Ok, HotWaterDetail = hotWaterFull.Detail,
+            MinExportPrice = config.GetValue("Optimizer:MinExportPrice", 0.08), MaxExportPrice = config.GetValue("Optimizer:MaxExportPrice", 5.00),
+            MinExportSoc = Math.Max(config.GetValue("Optimizer:MinExportStopSoc", 20.0), SocPlanner.EffectiveHardFloorPercent(conservePercent)),
+            MaxExportSoc = config.GetValue("Optimizer:MaxExportStopSoc", 95.0), MaxExportWatts = maxExportWatts,
+            MinImportPrice = config.GetValue("Optimizer:MinImportPrice", -1.00), MaxImportPrice = config.GetValue("Optimizer:MaxImportPrice", 0.25),
+            MinImportSoc = config.GetValue("Optimizer:MinImportStopSoc", 30.0), MaxImportSoc = config.GetValue("Optimizer:MaxImportStopSoc", 100.0),
+            MaxPowerWatts = config.GetValue("Optimizer:MaxPowerWatts", 10000.0)
+        });
+        decision = composed.Decision;
+        var overrides = composed.Overrides;
+        bool spikeApplied = composed.SpikeApplied, leverApplied = composed.LeverApplied;
+        var leverResult = composed.LeverResult;
+        double codeStopSoc = composed.CodeStopSoc;
+        lookAheadHold = composed.LookAheadHold;
+        string peakPaceText = composed.PeakPaceText;
+        if (composed.ExportDisabled)
             logger.LogWarning("Floor ('{Floor}') or suggested export price ('{Suggested}') unavailable; disabling export.", floorKwh, suggestedExportPrice);
-            decision = decision with { ExportPrice = 9.99 };
-            overrides.Add("export_price 9.99: export disabled because the floor or suggested export price was unavailable.");
-        }
-
-        // The export power limit is sized by the system: the surplus is given to the best-priced half hours first, up to the maximum discharge power.
-        if (int.TryParse(suggestedExportPowerLimit, NumberStyles.Integer, CultureInfo.InvariantCulture, out int suggestedLimit))
-        {
-            if (leverApplied && leverResult?.PowerLimitWatts is int leverLimit) suggestedLimit = leverLimit;
-            if (Math.Abs(decision.ExportPowerLimit - suggestedLimit) > 0.5)
-                overrides.Add($"export_power_limit {F(decision.ExportPowerLimit)} -> {suggestedLimit} (computed)");
-            decision = decision with { ExportPowerLimit = suggestedLimit };
-        }
-
-        // Peak pace: inside the premium window, slow the discharge so the surplus lasts until just before the window ends. A spike still sells flat out.
-        string peakPaceText = "";
-        if (peakSettings.PaceEnabled && !feedInSpike && double.TryParse(surplusKwh, NumberStyles.Float, CultureInfo.InvariantCulture, out double paceSurplus))
-        {
-            var pace = PeakPrep.PaceLimit(LocalNow, peakSettings, paceSurplus, homeLoadWatts, ExportPricePlanner.MinExportWatts);
-            if (pace is not null)
-            {
-                peakPaceText = pace.Text;
-                if (pace.LimitWatts < decision.ExportPowerLimit)
-                {
-                    overrides.Add($"export_power_limit {F(decision.ExportPowerLimit)} -> {pace.LimitWatts} (peak pace: {pace.Text})");
-                    decision = decision with { ExportPowerLimit = pace.LimitWatts };
-                }
-            }
-        }
-
-        // While the look-ahead says HOLD the export price (set above) is above the live price, and the mode must not
-        // be DISCHARGE, so the export automation cannot discharge early.
-        if (lookAheadHold && string.Equals(decision.Mode?.Trim(), "DISCHARGE", StringComparison.OrdinalIgnoreCase))
-        {
-            decision = decision with { Mode = "SELF CONSUME" };
-            overrides.Add("mode DISCHARGE -> SELF CONSUME (look-ahead says HOLD for a better later window)");
-        }
-
-        double minExpPrice = config.GetValue("Optimizer:MinExportPrice", 0.08);
-        double maxExpPrice = config.GetValue("Optimizer:MaxExportPrice", 5.00);
-        double minExpSoc = Math.Max(config.GetValue("Optimizer:MinExportStopSoc", 20.0), SocPlanner.EffectiveHardFloorPercent(conservePercent));
-        double maxExpSoc = config.GetValue("Optimizer:MaxExportStopSoc", 95.0);
-
-        double minImpPrice = config.GetValue("Optimizer:MinImportPrice", -1.00);
-        double maxImpPrice = config.GetValue("Optimizer:MaxImportPrice", 0.25);
-        double minImpSoc = config.GetValue("Optimizer:MinImportStopSoc", 30.0);
-        double maxImpSoc = config.GetValue("Optimizer:MaxImportStopSoc", 100.0);
-
-        double maxWatts = config.GetValue("Optimizer:MaxPowerWatts", 10000.0);
-
-        double safeExportPrice = Math.Round(Math.Clamp(decision.ExportPrice, minExpPrice, maxExpPrice), 3);
-        double safeExportStopSoc = Math.Round(Math.Clamp(decision.ExportStopSoc, minExpSoc, maxExpSoc), 0);
-        double safeExportLimit = Math.Round(Math.Clamp(decision.ExportPowerLimit, 1000, Math.Max(1000, maxExportWatts)), 0);
-
-        double safeImportPrice = Math.Round(Math.Clamp(decision.ImportPrice, minImpPrice, maxImpPrice), 2);
-        double safeImportStopSoc = Math.Round(Math.Clamp(decision.ImportStopSoc, minImpSoc, maxImpSoc), 0);
-        double safeImportLimit = Math.Round(Math.Clamp(decision.ImportPowerLimit, 1000, maxWatts), 0);
-
-        void NoteLimit(string name, double before, double after, double tolerance)
-        {
-            if (Math.Abs(before - after) > tolerance)
-                overrides.Add($"{name} {F(before)} -> {F(after)} (limit)");
-        }
-
-        NoteLimit("export_price", decision.ExportPrice, safeExportPrice, 0.0005);
-        NoteLimit("export_stop_soc", decision.ExportStopSoc, safeExportStopSoc, 0.5);
-        NoteLimit("export_power_limit", decision.ExportPowerLimit, safeExportLimit, 0.5);
-        NoteLimit("import_price", decision.ImportPrice, safeImportPrice, 0.005);
-        NoteLimit("import_stop_soc", decision.ImportStopSoc, safeImportStopSoc, 0.5);
-        NoteLimit("import_power_limit", decision.ImportPowerLimit, safeImportLimit, 0.5);
-
-        // Grid buying at the user's cheap or stretch price: the system sets the import values, whatever the model said.
-        if (gridBuyPlan.Buy && (!feedInSpike || forceBuying))
-        {
-            double buyPrice = Math.Min(gridBuyPlan.Price, maxImpPrice);
-            bool buyOk = true;
-            if (buyPrice > safeExportPrice - 0.05)
-            {
-                // Import must stay $0.05 below the export price; while buying there is nothing to export, so the export price moves up.
-                double neededExport = Math.Round(buyPrice + 0.055, 3);
-                if (neededExport <= maxExpPrice)
-                {
-                    overrides.Add($"export_price {F(safeExportPrice)} -> {F(neededExport)} (kept $0.05 above the grid buy price while buying)");
-                    safeExportPrice = neededExport;
-                }
-                else
-                {
-                    buyOk = false;
-                    overrides.Add($"grid buy cancelled: the buy price ${F(buyPrice)} cannot stay $0.05 below the highest allowed export price ${F(maxExpPrice)}");
-                }
-            }
-
-            if (buyOk)
-            {
-                double buyLimit = Math.Round(Math.Clamp(config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0), 1000, maxWatts), 0);
-                decision = decision with { Mode = "CHARGE" };
-                safeImportPrice = Math.Round(buyPrice, 2);
-                safeImportStopSoc = Math.Round(Math.Clamp(gridBuyPlan.TargetSocPercent, minImpSoc, maxImpSoc), 0);
-                safeImportLimit = Math.Max(safeImportLimit, buyLimit);
-                overrides.Add($"grid buy: {gridBuyPlan.Reason} (import_price {F(safeImportPrice)}, import_stop_soc {F(safeImportStopSoc)}, import_power_limit {F(safeImportLimit)})");
-            }
-        }
-
-        // CHARGE means grid charging. If the import price now is above the import threshold, nothing will charge,
-        // so the mode is SELF CONSUME and the target is not raised (the model sometimes labels solar charging CHARGE).
-        if (string.Equals(decision.Mode?.Trim(), "CHARGE", StringComparison.OrdinalIgnoreCase)
-            && double.TryParse(currentImportState, NumberStyles.Float, CultureInfo.InvariantCulture, out double importNow)
-            && importNow > safeImportPrice)
-        {
-            decision = decision with { Mode = "SELF CONSUME" };
-            overrides.Add($"mode CHARGE -> SELF CONSUME (import price now ${F(importNow)} is above the import threshold ${F(safeImportPrice)}, so no grid charging would start)");
-            safeImportStopSoc = Math.Round(Math.Clamp(socNow, minImpSoc, maxImpSoc), 0);
-        }
-
-        // Without grid charging the stop SOC is just the current SOC: solar charging needs no import_stop_soc, and a
-        // higher value could only start grid charging when the price happens to fall below the import threshold.
-        if (!string.Equals(decision.Mode?.Trim(), "CHARGE", StringComparison.OrdinalIgnoreCase))
-        {
-            double idleStop = Math.Round(Math.Clamp(socNow, minImpSoc, maxImpSoc), 0);
-            if (Math.Abs(idleStop - safeImportStopSoc) > 0.5)
-                overrides.Add($"import_stop_soc {F(safeImportStopSoc)} -> {F(idleStop)} (mode is not CHARGE, so no grid charging)");
-            safeImportStopSoc = idleStop;
-        }
-
-        // The import automation only starts when SOC is below the stop SOC minus its hysteresis, so a charge
-        // whose target sits at or just above the current SOC would never begin.
-        if (string.Equals(decision.Mode?.Trim(), "CHARGE", StringComparison.OrdinalIgnoreCase)
-            && importMinStopSoc is double minStop && safeImportStopSoc < minStop)
-        {
-            double requestedStop = safeImportStopSoc;
-            safeImportStopSoc = Math.Round(Math.Min(maxImpSoc, minStop), 0);
-            overrides.Add($"import_stop_soc {F(requestedStop)} -> {F(safeImportStopSoc)} (charging starts only below the stop SOC minus {F(importSocHysteresis)}%)");
-        }
-
-        if (safeImportPrice >= safeExportPrice - 0.05)
-        {
-            double requestedImportPrice = safeImportPrice;
-            safeImportPrice = Math.Round(safeExportPrice - 0.10, 2);
-            overrides.Add($"import_price {F(requestedImportPrice)} -> {F(safeImportPrice)} (must stay $0.05 below export_price)");
-        }
-
-        string? hotWaterOption = NormalizeHotWaterOption(decision.HotWater);
-        if (hotWaterFull.Ok && hotWaterOption != "Full")
-        {
-            logger.LogInformation("Hot water set to Full (80 C): {Detail}", hotWaterFull.Detail);
-            overrides.Add($"hot_water {hotWaterOption ?? "unset"} -> Full ({hotWaterFull.Detail})");
-            hotWaterOption = "Full";
-        }
-        else if (!hotWaterFull.Ok && hotWaterOption == "Full")
-        {
-            logger.LogInformation("Hot water Full overridden to Minimal: {Detail}", hotWaterFull.Detail);
-            overrides.Add($"hot_water Full -> Minimal ({hotWaterFull.Detail})");
-            hotWaterOption = "Minimal";
-        }
-
+        double safeExportPrice = composed.SafeExportPrice, safeExportStopSoc = composed.SafeExportStopSoc, safeExportLimit = composed.SafeExportLimit;
+        double safeImportPrice = composed.SafeImportPrice, safeImportStopSoc = composed.SafeImportStopSoc, safeImportLimit = composed.SafeImportLimit;
+        string? hotWaterOption = composed.HotWaterOption;
+        if (composed.HotWaterAction == "Full") logger.LogInformation("Hot water set to Full (80 C): {Detail}", hotWaterFull.Detail);
+        else if (composed.HotWaterAction == "Minimal") logger.LogInformation("Hot water Full overridden to Minimal: {Detail}", hotWaterFull.Detail);
         double exportStartSoc = SocPlanner.ExportStartSoc(safeExportStopSoc, exportSocHysteresis);
         double importStartSoc = SocPlanner.ImportStartSoc(safeImportStopSoc, importSocHysteresis);
 

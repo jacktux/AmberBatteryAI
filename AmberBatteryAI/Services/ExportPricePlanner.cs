@@ -28,7 +28,7 @@ public static class ExportPricePlanner
     /// <summary>The later window must beat the live price by more than this to justify holding.</summary>
     public const double LiveHoldMarginDollars = 0.005;
     /// <summary>Above this live feed-in price the stop SOC drops to the hard floor.</summary>
-    public const double ExtremeSpikeDollars = 1.00;
+    public const double ExtremeSpikeDollars = SpikePolicy.ExtremeSpikeDollars;
     public const double SmoothingHours = 0.5;
     public const double PlateauFraction = 0.90;
 

@@ -173,8 +173,8 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 - [x] 3.6 `CyclePlanner.Plan` aggregating the above ? `CyclePlan`.
 
 ### Phase 4 — Post-AI composition
-- [ ] 4.1 `SpikePolicy` + single spike constant shared with `PriceWatchRules` (E6).
-- [ ] 4.2 `DecisionComposer` in documented order; `PriceGuard` single margin (E10 — keep current numeric output, document both margins until intentionally unified).
+- [x] 4.1 `SpikePolicy` + single spike constant shared with `PriceWatchRules` (E6).
+- [x] 4.2 `DecisionComposer` in documented order; `PriceGuard` single margin (E10 — keep current numeric output, document both margins until intentionally unified).
 - [ ] 4.3 `SafetyClamp` (C1), `ImportPolicy` (F9, G5), `HotWaterPolicy` (H3), mode derivation (E9, A3).
 - [ ] 4.4 Lever log and applied-note formatters (A4, A5).
 
