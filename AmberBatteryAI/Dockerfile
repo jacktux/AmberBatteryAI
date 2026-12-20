@@ -1,12 +1,13 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest
-FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS build
+ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
 WORKDIR /src
 COPY AmberBatteryAI.csproj .
 RUN dotnet restore
 COPY . .
 RUN dotnet publish -c Release -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-alpine
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
 RUN apk add --no-cache jq tzdata
 WORKDIR /app
 COPY --from=build /app/publish .

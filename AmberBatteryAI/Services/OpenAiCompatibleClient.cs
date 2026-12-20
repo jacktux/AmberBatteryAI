@@ -35,6 +35,8 @@ public sealed class OpenAiCompatibleClient(IHttpClientFactory httpClientFactory,
 
     public async Task<OptimizerDecision?> GetDecisionAsync(string prompt, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+
         var client = httpClientFactory.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(2);
 
