@@ -110,8 +110,17 @@ public static class CyclePlanner
             return new ExportOutcome(u, u, u, u, u, false, null);
 
         double sellable = Math.Max(0, SocPlanner.SellableKwh(floor.StoredKwh, floorKwh, i.CapacityKwh, i.StopMarginPoints) - reserve.TotalKwh);
-        var plan = ExportPlanner.Plan(new ExportPlanInput(i.FeedInSlots, i.Now, i.LocalNowOffset, i.LiveFeedIn, sellable, surplus, i.ExportPowerKw, i.ExportPriceHysteresis,
-            i.HomeLoadWatts, i.MaxExportWatts, i.CoverHours, i.Midday, i.MiddayPenaltyActive, i.Peak, i.LaterCutoff, i.Bias));
+        ExportPlan plan;
+        try
+        {
+            plan = ExportPlanner.Plan(new ExportPlanInput(i.FeedInSlots, i.Now, i.LocalNowOffset, i.LiveFeedIn, sellable, surplus, i.ExportPowerKw, i.ExportPriceHysteresis,
+                i.HomeLoadWatts, i.MaxExportWatts, i.CoverHours, i.Midday, i.MiddayPenaltyActive, i.Peak, i.LaterCutoff, i.Bias));
+        }
+        catch
+        {
+            const string x = "unavailable";
+            return new ExportOutcome(floorKwh.ToString("0.##"), surplus.ToString("0.##"), x, x, x, false, null);
+        }
 
         string window, price, limit;
         bool hold = false;

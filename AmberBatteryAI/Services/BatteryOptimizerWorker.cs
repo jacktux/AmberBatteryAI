@@ -349,12 +349,6 @@ public class BatteryOptimizerWorker(
             ? SolarDelivery.Compute(telemetryHistory.Read(1), solarSlots, LocalNow)
             : new SolarDelivery.Result(1, 0, 0, false);
         bool hotWaterIsFull = inputs.HotWaterIsFull;
-        var hotWaterFull = HotWaterPlanner.Assess(new HotWaterInput(
-            HotWaterInput.ParseTank(hotWaterTemp), HotWaterInput.ParseFinite(soc), batteryCapacityKwh, remainingSolarKwh, avgLoadKw, conservePercent, LocalNow.TimeOfDay.TotalHours,
-            HotWaterInput.ParseFinite(currentImportState),
-            config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null,
-            solarDelivery, hotWaterIsFull, config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence), DaytimeLoadKw,
-            config.GetValue("Optimizer:HotWaterKwhPerDegC", 0.12), config.GetValue("Optimizer:HotWaterFullMinSoc", 35.0), config.GetValue("Optimizer:HotWaterFullMarginKwh", 3.0)));
         double maxExportWatts = config.GetValue("Optimizer:MaxExportPowerW", ExportPricePlanner.DefaultMaxExportWatts);
         double exportPowerKw = maxExportWatts / 1000.0;
 
@@ -379,20 +373,50 @@ public class BatteryOptimizerWorker(
         // Energy bought recently is not sold below its break-even price: keep it above the floor while the live price is lower.
         bool noLossSell = config.GetValue("Optimizer:NoLossSellEnabled", true);
         var boughtEnergy = noLossSell ? BoughtEnergy.Compute(telemetryHistory.Read(2), clock.GetLocalNow(), config.GetValue("Optimizer:NoLossSellHours", 8.0)) : null;
-        var reservePlan = ReservePlanner.Plan(new ReserveInput(config.GetValue("Optimizer:RefillKeepEnabled", false), laterCutoff is not null,
-            tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh, noLossSell, boughtEnergy, telemetrySample.FeedInPrice, ExportPricePlanner.ExtremeSpikeDollars));
-        double refillReserveKwh = reservePlan.TotalKwh;
-        string keepNote = reservePlan.Note;
         var midday = MiddayExport.From(config);
         var middayStatus = MiddayExport.Assess(midday.Enabled ? telemetryHistory.BuildMiddayExportKwh(midday) : 0, midday, clock.GetLocalNow());
-        var solarBudget = SolarBudget.At(remainingSolarKwh, avgLoadKw, DaytimeLoadKw, LocalNow.TimeOfDay.TotalHours, solarConfidence);
-        var floorResult = FloorPlanner.Compute(new FloorInput(snap.SocPercent, batteryCapacityKwh,
-            solarBudget.NetKwh,
-            avgLoadKw, DaytimeLoadKw, hotWaterFull.ReserveKwh, LocalNow, conservePercent, solarConfidence, solarSlots, morningSolarStartHour,
-            morningLoadKw, refillReserveKwh));
-        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = BuildComputedValues(feedInSeries, floorResult, batteryCapacityKwh, exportPowerKw, forecastHours,
-            exportPriceHysteresis, homeLoadWatts, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, keepNote, stopMarginPoints, forecastBias, ct);
-        string exportPriceHysteresisText = F(exportPriceHysteresis);
+        var reserveInput = new ReserveInput(config.GetValue("Optimizer:RefillKeepEnabled", false), laterCutoff is not null,
+            tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh, noLossSell, boughtEnergy, telemetrySample.FeedInPrice, ExportPricePlanner.ExtremeSpikeDollars);
+        IReadOnlyList<ExportPricePlanner.Slot> feedInSlots;
+        try { feedInSlots = feedInSeries.PlannerSlots(clock.GetUtcNow(), forecastHours).Select(s => new ExportPricePlanner.Slot(s.Time, s.Value)).ToList(); }
+        catch { feedInSlots = null!; }
+        double? buyNowPrice = SnapshotSource.ParseInvariant(currentImportState);
+        bool lookAheadBuy = config.GetValue("Optimizer:LookAheadBuyEnabled", false);
+        double maxImportPriceOpt = config.GetValue("Optimizer:MaxImportPrice", 0.25);
+        double maxImportStopOpt = config.GetValue("Optimizer:MaxImportStopSoc", 100.0);
+        double gridBuyPowerKw = config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0) / 1000.0;
+        double lookTolerance = config.GetValue("Optimizer:LookAheadBuyTolerance", 0.01);
+        string forceEntity = Entities.ForceChargeEntity;
+        bool forceOn = inputs.Helpers.ForceOn;
+
+        var cycle = CyclePlanner.Plan(new CyclePlanInput
+        {
+            LocalNow = LocalNow, Now = clock.GetUtcNow(), LocalNowOffset = clock.GetLocalNow(), SocPercent = snap.SocPercent, CapacityKwh = batteryCapacityKwh,
+            ConservePercent = conservePercent, Settings = snap.Settings, AvgLoadKw = avgLoadKw, MorningLoadKw = morningLoadKw, RemainingSolarKwh = remainingSolarKwh, SolarSlots = solarSlots,
+            TankC = HotWaterInput.ParseTank(hotWaterTemp), ImportPrice = buyNowPrice,
+            CarDraw = config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null,
+            Delivery = solarDelivery, HotWaterAlreadyFull = hotWaterIsFull,
+            HotWaterKwhPerDegC = config.GetValue("Optimizer:HotWaterKwhPerDegC", 0.12), HotWaterMinSoc = config.GetValue("Optimizer:HotWaterFullMinSoc", 35.0), HotWaterMarginKwh = config.GetValue("Optimizer:HotWaterFullMarginKwh", 3.0),
+            Reserve = reserveInput,
+            FeedInSlots = feedInSlots, LiveFeedIn = feedInSeries.LivePrice, ExportPowerKw = exportPowerKw, ExportPriceHysteresis = exportPriceHysteresis, HomeLoadWatts = homeLoadWatts,
+            MaxExportWatts = maxExportWatts, CoverHours = Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), Midday = midday, MiddayPenaltyActive = middayStatus.PenaltyActive,
+            Peak = peak, LaterCutoff = laterCutoff, Bias = forecastBias, StopMarginPoints = stopMarginPoints,
+            MinExportStopSoc = config.GetValue("Optimizer:MinExportStopSoc", 20.0), MaxExportStopSoc = config.GetValue("Optimizer:MaxExportStopSoc", 95.0),
+            LookAheadBuyEnabled = lookAheadBuy, BuyPrices = tomorrowImport, CheapImportPrice = cheapImportPrice, StretchImportPrice = stretchImportPrice, MaxImportPrice = maxImportPriceOpt,
+            MaxImportStopSoc = maxImportStopOpt, ImportSocHysteresis = importSocHysteresis, Car = car, EvPowerW = telemetrySample.EvPowerW, GridBuyPowerKw = gridBuyPowerKw,
+            LookAheadTolerance = lookTolerance, PeakSettings = peakSettings, ForceOn = forceOn, ForceTarget = inputs.Helpers.ForceTarget,
+            PreviousNextBuyWindow = state.NextBuyWindow, Zone = TimeZoneInfo.Local
+        });
+        var hotWaterFull = cycle.HotWater;
+        var reservePlan = cycle.Reserve;
+        var solarBudget = cycle.Solar;
+        var floorResult = cycle.Floor;
+        var exportStop = cycle.ExportStop;
+        var gridDecision = cycle.GridBuy;
+        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) =
+            (cycle.Export.FloorKwh, cycle.Export.SurplusKwh, cycle.Export.BestWindow, cycle.Export.SuggestedPrice, cycle.Export.SuggestedPowerLimit, cycle.Export.Hold, cycle.Export.Envelope);
+        double refillReserveKwh = reservePlan.TotalKwh;
+        string keepNote = reservePlan.Note;        string exportPriceHysteresisText = F(exportPriceHysteresis);
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)
             ? ExportPricePlanner.EffectiveSellFloor(sugForFloor, exportPriceHysteresis).ToString("0.000", CultureInfo.InvariantCulture)
             : "unknown";
@@ -401,8 +425,6 @@ public class BatteryOptimizerWorker(
         double floorKwhValue = floorResult.Kwh ?? 0;
         double floorSoc = floorResult.FloorSoc;
 
-        // Same rounding and limits as the stop SOC that is applied below, so the model sees the real start level.
-        var exportStop = ExportStop.From(floorSoc, stopMarginPoints, config.GetValue("Optimizer:MinExportStopSoc", 20.0), config.GetValue("Optimizer:MaxExportStopSoc", 95.0));
         double plannedExportStopSoc = exportStop.Planned;
         string exportStartSocText = floorParsed
             ? SocPlanner.N(SocPlanner.ExportStartSoc(plannedExportStopSoc, exportSocHysteresis))
@@ -412,25 +434,6 @@ public class BatteryOptimizerWorker(
             : null;
         string importMinStopSocText = importMinStopSoc is null ? "unknown" : SocPlanner.N(importMinStopSoc.Value);
 
-        bool lookAheadBuy = config.GetValue("Optimizer:LookAheadBuyEnabled", false);
-        double maxImportPriceOpt = config.GetValue("Optimizer:MaxImportPrice", 0.25);
-        double? buyNowPrice = SnapshotSource.ParseInvariant(currentImportState);
-        double maxImportStopOpt = config.GetValue("Optimizer:MaxImportStopSoc", 100.0);
-        double gridBuyPowerKw = config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0) / 1000.0;
-        double lookTolerance = config.GetValue("Optimizer:LookAheadBuyTolerance", 0.01);
-        string forceEntity = Entities.ForceChargeEntity;
-        bool forceOn = inputs.Helpers.ForceOn;
-        var gridDecision = GridBuyArbiter.Decide(new GridBuyArbiterInput(
-            floorParsed, importMinStopSoc is not null,
-            new GridBuyInput(buyNowPrice, socNow, batteryCapacityKwh, floorKwhValue, solarBudget.NetKwh, conservePercent, cheapImportPrice, lookAheadBuy ? 0 : stretchImportPrice,
-                maxImportPriceOpt, maxImportStopOpt, car.NeedKwh, car.Priority),
-            lookAheadBuy,
-            new LookAheadBuyInput(LocalNow, socNow, batteryCapacityKwh, floorKwhValue, conservePercent, avgLoadKw, DaytimeLoadKw, morningLoadKw, solarConfidence, morningSolarStartHour,
-                solarSlots, tomorrowImport, buyNowPrice, stretchImportPrice, maxImportPriceOpt, maxImportStopOpt, gridBuyPowerKw, lookTolerance,
-                LookAheadBuyPlanner.CarShareKwh(car.NeedKwh, car.Priority, telemetrySample.EvPowerW, solarBudget.NetKwh, socNow / 100 * batteryCapacityKwh, floorKwhValue)),
-            peakSettings, peak,
-            new PeakPrep.ResellInput(LocalNow, socNow, batteryCapacityKwh, maxImportStopOpt, maxImportPriceOpt, solarSlots, solarConfidence, DaytimeLoadKw, tomorrowImport, buyNowPrice, gridBuyPowerKw, lookTolerance),
-            forceOn, socNow, inputs.Helpers.ForceTarget, maxImportStopOpt, buyNowPrice, maxImportPriceOpt, state.NextBuyWindow, TimeZoneInfo.Local));
         var gridBuyPlan = gridDecision.Plan;
         bool forceBuying = gridDecision.ForceBuying;
         if (gridDecision.NextWindowChanged) state.SetNextBuyWindow(gridDecision.NextWindow);
@@ -442,7 +445,9 @@ public class BatteryOptimizerWorker(
             // The target is reached: turn the switch off so a later dip does not charge again unasked.
             try { await ha.CallServiceAsync("input_boolean", "turn_off", new { entity_id = forceEntity }, ct); }
             catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogWarning(ex, "Could not turn {Entity} off.", forceEntity); }
-        }        bool gridBuyEnabled = cheapImportPrice > 0 || stretchImportPrice > 0 || forceOn || lookAheadBuy || (peakSettings.Usable && peakSettings.ResellEnabled);
+        }
+
+        bool gridBuyEnabled = cheapImportPrice > 0 || stretchImportPrice > 0 || forceOn || lookAheadBuy || (peakSettings.Usable && peakSettings.ResellEnabled);
 
         // max_import_price caps every purchase price; say so when it is lower than a price the user set.
         var cappedPrices = new List<string>();
@@ -982,59 +987,10 @@ public class BatteryOptimizerWorker(
         }
     }
 
-    private (string FloorKwh, string SurplusKwh, string BestWindow, string SuggestedExportPrice, string SuggestedExportPowerLimit, bool LookAheadHold, LeverEnvelope? Envelope) BuildComputedValues(PriceSeries feedIn,
-        FloorResult floor,
-        double batteryCapacityKwh,
-        double exportPowerKw,
-        int hoursAhead,
-        double exportPriceHysteresis,
-        double? homeLoadWatts,
-        double maxExportWatts,
-        double coverHours,
-        MiddayExport.Settings midday,
-        bool middayPenaltyActive,
-        PeakPrep.Peak? peak,
-        DateTimeOffset? laterCutoff,
-        double refillReserveKwh,
-        string keepNote,
-        double stopMarginPoints,
-        ForecastBiasReport? forecastBias,
-        CancellationToken ct)
-    {
-        if (floor.Kwh is not double floorKwh || floor.SurplusKwh is not double surplusKwh)
-            return ("unknown", "unknown", "unknown", "unknown", "unknown", false, null);
-
-        double storedKwh = floor.StoredKwh;
-        double sellableKwh = Math.Max(0, SocPlanner.SellableKwh(storedKwh, floorKwh, batteryCapacityKwh, stopMarginPoints) - refillReserveKwh);
-        var (bestWindow, suggested, powerLimit, hold, envelope) = GetBestFeedInWindow(feedIn, hoursAhead, sellableKwh, surplusKwh, exportPowerKw, exportPriceHysteresis, homeLoadWatts, maxExportWatts, coverHours, midday, middayPenaltyActive, peak, laterCutoff, forecastBias, ct);
-
-        if (refillReserveKwh > 0 && bestWindow.Length > 0 && bestWindow != "unknown" && bestWindow != "unavailable")
-            bestWindow += $" | keeping {refillReserveKwh:0.##} kWh above the floor because {keepNote}; the rest is sold tonight";
-        return (floorKwh.ToString("0.##"), surplusKwh.ToString("0.##"), bestWindow, suggested, powerLimit, hold, envelope);
-    }
-
     // Conservative daytime assumptions: solar haircut for forecast error, and a daytime house load that
     // excludes the hot water element (measured 0.9-1.2 kW), which is reserved separately.
     private const double DefaultSolarConfidence = PlannerSettings.DefaultSolarConfidence;
     private const double DaytimeLoadKw = PlannerSettings.DefaultDaytimeLoadKw;
-
-    private (string Window, string Suggested, string PowerLimit, bool Hold, LeverEnvelope? Envelope) GetBestFeedInWindow(PriceSeries feedIn, int hoursAhead, double sellableKwh, double surplusKwh, double exportPowerKw, double exportPriceHysteresis, double? homeLoadWatts, double maxExportWatts, double coverHours, MiddayExport.Settings midday, bool middayPenaltyActive, PeakPrep.Peak? peak, DateTimeOffset? laterCutoff, ForecastBiasReport? forecastBias, CancellationToken ct)
-    {
-        try
-        {
-            var now = clock.GetUtcNow();
-            var slots = feedIn.PlannerSlots(now, hoursAhead).Select(s => new ExportPricePlanner.Slot(s.Time, s.Value)).ToList();
-            var plan = ExportPlanner.Plan(new ExportPlanInput(slots, now, clock.GetLocalNow(), feedIn.LivePrice, sellableKwh, surplusKwh, exportPowerKw, exportPriceHysteresis,
-                homeLoadWatts, maxExportWatts, coverHours, midday, middayPenaltyActive, peak, laterCutoff, forecastBias));
-            if (plan.Status != ExportPlanStatus.Ready)
-                return ("unknown", "unknown", "unknown", false, null);
-            return (plan.Window, plan.Price.ToString("0.000"), plan.PowerLimitWatts.ToString(), plan.Hold, plan.Envelope);
-        }
-        catch
-        {
-            return ("unavailable", "unavailable", "unavailable", false, null);
-        }
-    }
 
     private static string? NormalizeHotWaterOption(string? value) => value?.Trim().ToUpperInvariant() switch
     {
