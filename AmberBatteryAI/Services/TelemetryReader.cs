@@ -62,12 +62,12 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
 
     public async Task<ActiveSetpoints> ReadSetpointsAsync(IHomeAssistantClient client, CancellationToken ct) => new()
     {
-        ExportPrice = await ReadNumberAsync(client, ExportPriceHelper, ct),
-        ExportStopSoc = await ReadNumberAsync(client, ExportStopSocHelper, ct),
-        ExportPowerLimit = await ReadNumberAsync(client, ExportPowerLimitHelper, ct),
-        ImportPrice = await ReadNumberAsync(client, ImportPriceHelper, ct),
-        ImportStopSoc = await ReadNumberAsync(client, ImportStopSocHelper, ct),
-        ImportPowerLimit = await ReadNumberAsync(client, ImportPowerLimitHelper, ct),
+        ExportPrice = await ReadNumberAsync(client, Entities.ExportPriceEntity, ct),
+        ExportStopSoc = await ReadNumberAsync(client, Entities.ExportStopSocEntity, ct),
+        ExportPowerLimit = await ReadNumberAsync(client, Entities.ExportPowerLimitEntity, ct),
+        ImportPrice = await ReadNumberAsync(client, Entities.ImportPriceEntity, ct),
+        ImportStopSoc = await ReadNumberAsync(client, Entities.ImportStopSocEntity, ct),
+        ImportPowerLimit = await ReadNumberAsync(client, Entities.ImportPowerLimitEntity, ct),
         HotWater = await ReadTextAsync(client, Entities.HotWaterModeEntity, ct)
     };
 

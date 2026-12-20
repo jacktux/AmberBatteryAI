@@ -40,6 +40,12 @@ public sealed record EntityMap
     public string EvChargeLimitEntity { get; init; } = "number.garage_ev3_ac_charging_limit";
     public string EvPriorityEntity { get; init; } = "input_select.ev_charge_priority";
     public string EvPluggedInEntity { get; init; } = "binary_sensor.garage_ev3_ev_battery_plug";
+    public string ExportPriceEntity { get; init; } = "input_number.export_price";
+    public string ExportStopSocEntity { get; init; } = "input_number.export_stop_soc";
+    public string ExportPowerLimitEntity { get; init; } = "input_number.export_power_limit";
+    public string ImportPriceEntity { get; init; } = "input_number.import_price";
+    public string ImportStopSocEntity { get; init; } = "input_number.import_stop_soc";
+    public string ImportPowerLimitEntity { get; init; } = "input_number.import_power_limit";
 
     /// <summary>The built-in defaults, keyed by the <c>HomeAssistant:</c> setting name.</summary>
     public static IReadOnlyDictionary<string, string> Defaults { get; } = Properties(new EntityMap());
@@ -80,7 +86,13 @@ public sealed record EntityMap
             EvSocEntity = E(nameof(EvSocEntity), d.EvSocEntity),
             EvChargeLimitEntity = E(nameof(EvChargeLimitEntity), d.EvChargeLimitEntity),
             EvPriorityEntity = E(nameof(EvPriorityEntity), d.EvPriorityEntity),
-            EvPluggedInEntity = E(nameof(EvPluggedInEntity), d.EvPluggedInEntity)
+            EvPluggedInEntity = E(nameof(EvPluggedInEntity), d.EvPluggedInEntity),
+            ExportPriceEntity = E(nameof(ExportPriceEntity), d.ExportPriceEntity),
+            ExportStopSocEntity = E(nameof(ExportStopSocEntity), d.ExportStopSocEntity),
+            ExportPowerLimitEntity = E(nameof(ExportPowerLimitEntity), d.ExportPowerLimitEntity),
+            ImportPriceEntity = E(nameof(ImportPriceEntity), d.ImportPriceEntity),
+            ImportStopSocEntity = E(nameof(ImportStopSocEntity), d.ImportStopSocEntity),
+            ImportPowerLimitEntity = E(nameof(ImportPowerLimitEntity), d.ImportPowerLimitEntity)
         };
     }
 

@@ -87,6 +87,9 @@ public class ConfigDriftTests
         var run = File.ReadAllText(Path.Combine(Root(), "run.sh"));
         var missing = Services.EntityMap.Defaults.Keys.Where(k => !run.Contains("HomeAssistant__" + k + "=")).ToList();
         // WeatherEntity and the optional helpers are configured only through appsettings / env, so they may be absent from run.sh today.
-        Assert.True(missing.Count <= 12, "not exported by run.sh: " + string.Join(", ", missing));
+        // The six output helpers (C2) are configurable but, like the other optional helpers, are not exported by run.sh.
+        foreach (var k in new[] { "ExportPriceEntity", "ExportStopSocEntity", "ExportPowerLimitEntity", "ImportPriceEntity", "ImportStopSocEntity", "ImportPowerLimitEntity" })
+            Assert.Contains(k, Services.EntityMap.Defaults.Keys);
+        Assert.True(missing.Count <= 18, "not exported by run.sh: " + string.Join(", ", missing));
     }
 }

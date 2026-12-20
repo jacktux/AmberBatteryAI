@@ -59,6 +59,12 @@ public static class AutomationDeployer
         ["input_select.ev_charge_priority"] = "HomeAssistant:EvPriorityEntity",
         ["sensor.garage_ev3_ev_battery_level"] = "HomeAssistant:EvSocEntity",
         ["number.garage_ev3_ac_charging_limit"] = "HomeAssistant:EvChargeLimitEntity",
+        ["input_number.export_price"] = "HomeAssistant:ExportPriceEntity",
+        ["input_number.export_stop_soc"] = "HomeAssistant:ExportStopSocEntity",
+        ["input_number.export_power_limit"] = "HomeAssistant:ExportPowerLimitEntity",
+        ["input_number.import_price"] = "HomeAssistant:ImportPriceEntity",
+        ["input_number.import_stop_soc"] = "HomeAssistant:ImportStopSocEntity",
+        ["input_number.import_power_limit"] = "HomeAssistant:ImportPowerLimitEntity",
     };
 
     static readonly Regex EntityPattern = new(@"^[a-z_]+\.[a-z0-9_]+$", RegexOptions.Compiled);

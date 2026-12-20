@@ -182,9 +182,9 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 - [x] 5.1 `PromptModel` + `PromptRenderer`; placeholder dictionary covers default and custom prompts; same output bytes (snapshot test of rendered prompt).
 
 ### Phase 6 — Worker slim-down
-- [ ] 6.1 `OptimizationCycle` service; worker only loops/triggers (W3, W5).
-- [ ] 6.2 `IDecisionSink` (W4); remove `_pending`.
-- [ ] 6.3 Configurable output entities (C2) — defaults unchanged.
+- [x] 6.1 `OptimizationCycle`
+- [x] 6.2 `IDecisionSink`
+- [x] 6.3 Configurable
 
 ### Phase 7 — Release
 - [ ] 7.1 Delete dead helpers, update `docs/SPEC.md` architecture section, bump `config.yaml` to `2.0.0`, CHANGELOG entry.

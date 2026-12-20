@@ -194,9 +194,11 @@ internal static class CycleHarness
             var projection = new DayProjectionService(telemetryHistory, new ProjectionStore(storage, config, NullLogger<ProjectionStore>.Instance), config, NullLogger<DayProjectionService>.Instance);
             var evGrab = new EvGrabService(storage, config, NullLogger<EvGrabService>.Instance);
 
-            var worker = new BatteryOptimizerWorker(factory, config, state, history, reader, telemetryHistory, projection, evGrab,
-                NullLogger<BatteryOptimizerWorker>.Instance, new FixedClock(now),
+            var sink = new DecisionSink(history, factory, config, NullLogger<DecisionSink>.Instance);
+            var cycle = new OptimizationCycle(factory, config, state, history, reader, telemetryHistory, projection, evGrab, sink,
+                NullLogger<OptimizationCycle>.Instance, new FixedClock(now),
                 new OpenAiCompatibleClient(factory, config, NullLogger<OpenAiCompatibleClient>.Instance, TimeProvider.System));
+            var worker = new BatteryOptimizerWorker(cycle, sink, state, config, NullLogger<BatteryOptimizerWorker>.Instance, new FixedClock(now));
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await worker.StartAsync(cts.Token);

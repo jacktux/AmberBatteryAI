@@ -18,6 +18,8 @@ builder.Services.AddSingleton<EvGrabService>();
 builder.Services.AddSingleton<DayProjectionService>();
 builder.Services.AddHostedService<TelemetrySampler>();
 builder.Services.AddSingleton<OptimizerState>();
+builder.Services.AddSingleton<IDecisionSink, DecisionSink>();
+builder.Services.AddSingleton<OptimizationCycle>();
 builder.Services.AddHostedService<BatteryOptimizerWorker>();
 builder.Services.AddHostedService<PriceWatcher>();
 builder.Services.AddHostedService<AutomationDeployService>();
