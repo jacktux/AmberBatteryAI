@@ -333,13 +333,10 @@ public class BatteryOptimizerWorker(
         var feedInSummary = feedInSeries.Compact(clock.GetUtcNow(), forecastHours);
         var weatherSummary = await GetCompactWeatherAsync(haClient, weatherEntity, forecastHours, logger, ct);
 
-        string solarSummary = await GetCompactSolcastForecastAsync(
-            haClient,
-            solarEntity,
-            remainingSolarEntity,
-            forecastHours,
-            logger,
-            ct);
+        var solcast = await new SolcastAdapter(haClient).ReadAsync(solarEntity, remainingSolarEntity, Entities.SolarForecastTomorrowEntity, ct);
+        if ((solcast.TodayError ?? solcast.RemainingError) is { } solcastError)
+            logger.LogWarning(solcastError, "Failed to fetch Solcast forecast for {ForecastEntity} / {RemainingEntity}", solarEntity, remainingSolarEntity);
+        string solarSummary = solcast.Compact(clock.GetUtcNow(), forecastHours);
 
         string kwhBudgetSummary = "Unknown";
         if (double.TryParse(soc, out double socPct))
@@ -354,16 +351,9 @@ public class BatteryOptimizerWorker(
         }
 
         double avgLoadKw = Math.Clamp(config.GetValue("Optimizer:AverageLoadKw", 0.9), 0.3, 3.0);
-        double remainingSolarKwh = 0;
-        try
-        {
-            string remainingSolarState = await ha.GetStateAsync(remainingSolarEntity, ct);
-            double.TryParse(remainingSolarState, NumberStyles.Float, CultureInfo.InvariantCulture, out remainingSolarKwh);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Could not read remaining solar for floor calculation; assuming 0 kWh.");
-        }
+        double remainingSolarKwh = solcast.RemainingKwh;
+        if (solcast.RemainingError is { } remainingError)
+            logger.LogWarning(remainingError, "Could not read remaining solar for floor calculation; assuming 0 kWh.");
 
         string currentImportState;
         try
@@ -377,10 +367,12 @@ public class BatteryOptimizerWorker(
         }
 
         double solarConfidence = Math.Clamp(config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence), 0.1, 1.0);
-        var solarSlots = (await GetSolarSlotsAsync(haClient, solarEntity, logger, ct)).ToList();
-        string solarTomorrowEntity = Entities.SolarForecastTomorrowEntity;
+        if (solcast.TodayError is not null)
+            logger.LogWarning(solcast.TodayError, "Could not read the hourly solar forecast; using the lump-sum floor.");
         // Tomorrow's forecast tells when solar takes over from the battery in the morning; without it a default hour is used.
-        solarSlots.AddRange(await GetSolarSlotsAsync(haClient, solarTomorrowEntity, logger, ct, quiet: true));
+        if (solcast.TomorrowError is not null)
+            logger.LogInformation("Could not read {Entity}; the morning solar start uses the default hour.", Entities.SolarForecastTomorrowEntity);
+        var solarSlots = solcast.AllSlots();
         double morningSolarStartHour = Math.Clamp(config.GetValue("Optimizer:MorningSolarStartHour", SocPlanner.DefaultMorningSolarStartHour), 6, 10);
         double morningLoadKw = Math.Clamp(config.GetValue("Optimizer:MorningLoadKw", 1.5), 0, 5);
 
@@ -1208,103 +1200,6 @@ public class BatteryOptimizerWorker(
         "FULL" => "Full",
         _ => null
     };
-
-    private async Task<IReadOnlyList<SocPlanner.SolarSlot>> GetSolarSlotsAsync(HttpClient client, string forecastEntityId, ILogger logger, CancellationToken ct, bool quiet = false)
-    {
-        var slots = new List<SocPlanner.SolarSlot>();
-        try
-        {
-            var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{forecastEntityId}", ct);
-            if (json.TryGetProperty("attributes", out var attrs) &&
-                attrs.TryGetProperty("detailedForecast", out var array) &&
-                array.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in array.EnumerateArray())
-                {
-                    if (item.TryGetProperty("period_start", out var ps) &&
-                        DateTimeOffset.TryParse(ps.GetString(), out var start) &&
-                        item.TryGetProperty("pv_estimate", out var pv) && pv.TryGetDouble(out var kw))
-                    {
-                        double? Optional(string name) => item.TryGetProperty(name, out var p) && p.TryGetDouble(out var v) ? Math.Max(v, 0) : null;
-                        slots.Add(new SocPlanner.SolarSlot(start.ToLocalTime().DateTime, Math.Max(kw, 0), Optional("pv_estimate10"), Optional("pv_estimate90")));
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            if (quiet)
-                logger.LogInformation("Could not read {Entity}; the morning solar start uses the default hour.", forecastEntityId);
-            else
-                logger.LogWarning(ex, "Could not read the hourly solar forecast; using the lump-sum floor.");
-        }
-
-        return slots;
-    }
-
-    private async Task<string> GetCompactSolcastForecastAsync(
-        HttpClient client,
-        string forecastEntityId,
-        string remainingEntityId,
-        int hoursAhead,
-        ILogger logger,
-        CancellationToken ct)
-    {
-        try
-        {
-            var forecastJson = await client.GetFromJsonAsync<JsonElement>($"api/states/{forecastEntityId}", ct);
-            var remainingJson = await client.GetFromJsonAsync<JsonElement>($"api/states/{remainingEntityId}", ct);
-            if (!remainingJson.TryGetProperty("state", out var stateProp))
-                return "Remaining today: unknown kWh";
-            string remainingKwh = stateProp.GetString() ?? "unknown";
-
-            if (!forecastJson.TryGetProperty("attributes", out var attrs) ||
-                !attrs.TryGetProperty("detailedForecast", out var forecastArray) ||
-                forecastArray.ValueKind != JsonValueKind.Array)
-            {
-                return $"Remaining today: {remainingKwh} kWh";
-            }
-
-            var now = clock.GetUtcNow();
-            var cutoff = now.AddHours(hoursAhead);
-            var compactEntries = new List<string>();
-
-            foreach (var item in forecastArray.EnumerateArray())
-            {
-                string? timeStr = item.TryGetProperty("period_start", out var ps) ? ps.GetString() : null;
-
-                if (DateTimeOffset.TryParse(timeStr, out var periodStart))
-                {
-                    if (periodStart < now.AddMinutes(-30))
-                        continue;
-                    if (periodStart > cutoff)
-                        break;
-                }
-
-                double pvEstimate = item.TryGetProperty("pv_estimate", out var pv) && pv.TryGetDouble(out var d)
-                    ? Math.Round(d, 2)
-                    : 0;
-
-                if (pvEstimate <= 0.01)
-                    continue;
-
-                string localLabel = DateTimeOffset.TryParse(timeStr, out var parsed)
-                    ? parsed.ToLocalTime().ToString("HH:mm")
-                    : timeStr ?? "?";
-
-                compactEntries.Add($"{localLabel}={pvEstimate}kW");
-            }
-
-            return compactEntries.Count > 0
-                ? $"Remaining today={remainingKwh}kWh | Next {hoursAhead}h solar: [{string.Join(", ", compactEntries)}]"
-                : $"Remaining today={remainingKwh}kWh | Next {hoursAhead}h solar: 0kW (night/no generation)";
-        }
-        catch (Exception ex)
-        {
-            logger?.LogWarning(ex, "Failed to fetch Solcast forecast for {ForecastEntity} / {RemainingEntity}", forecastEntityId, remainingEntityId);
-            return "unavailable";
-        }
-    }
 
     private string BuildDefaultPrompt(
         int forecastHours,
