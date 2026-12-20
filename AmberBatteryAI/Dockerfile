@@ -1,5 +1,4 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest
-ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest
 FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
 WORKDIR /src
 COPY AmberBatteryAI.csproj .
