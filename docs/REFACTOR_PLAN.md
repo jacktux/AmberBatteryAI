@@ -161,8 +161,8 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 - [x] 1.6 Migrate `PriceWatcher`, `ProjectionStore`, `EvGrab`, `TelemetryReader` to `IHomeAssistantClient`.
 
 ### Phase 2 — Typed snapshot
-- [ ] 2.1 `Snapshot` record built by `SnapshotSource`; worker consumes typed values; strings formatted only for prompt/log (T3). Use invariant culture everywhere — record the fix in CHANGELOG.
-- [ ] 2.2 Resolve `LoadModel` (F7) and `PlannerSettings` (F3) once.
+- [x] 2.1 `Snapshot` record built by `SnapshotSource`; worker consumes typed values; strings formatted only for prompt/log (T3). Use invariant culture everywhere — record the fix in CHANGELOG.
+- [x] 2.2 Resolve `LoadModel` (F7) and `PlannerSettings` (F3) once.
 
 ### Phase 3 — Pure planners
 - [ ] 3.1 `SolarBudget` replacing all `NetSolarKwhUntil18` calls (F2); tests for each caller’s scaling.

@@ -271,7 +271,8 @@ public class BatteryOptimizerWorker(
 
         // Master switch: when the helper is off nothing is read, decided or written. A missing helper counts as on.
         string masterSwitchEntity = Entities.MasterSwitchEntity;
-        if (await IsMasterSwitchOffAsync(haClient, masterSwitchEntity, ct))
+        var source = new SnapshotSource(config, telemetry, telemetryHistory, evGrab, clock, logger);
+        if (await source.IsMasterSwitchOffAsync(ha, ct))
         {
             logger.LogInformation("Skipping optimization: {Entity} is off.", masterSwitchEntity);
             await evGrab.RestoreAsync(ha, ct);
@@ -279,14 +280,15 @@ public class BatteryOptimizerWorker(
             return;
         }
 
-        double conservePercent = SocPlanner.ClampMorningTarget(await ha.ReadHelperNumberAsync(Entities.ConserveAt6amEntity, SocPlanner.MorningTargetPercent, ct));
-        int forecastHours = config.GetValue("Optimizer:ForecastHours", 12);
+        var snap = await source.ReadAsync(ha, ct);
+        double conservePercent = snap.ConservePercent;
+        int forecastHours = snap.Settings.ForecastHours;
 
         string socEntity = Entities.BatterySocEntity;
         string batteryPowerEntity = Entities.BatteryPowerEntity;
         string homePowerEntity = Entities.HomePowerEntity;
         string gridStatusEntity = Entities.GridStatusEntity;
-        double batteryCapacityKwh = config.GetValue("HomeAssistant:BatteryCapacityKwh", 40.0);
+        double batteryCapacityKwh = snap.Settings.BatteryCapacityKwh;
 
         string generalEntity = Entities.GeneralPriceEntity;
         string feedInEntity = Entities.FeedInPriceEntity;
@@ -296,15 +298,15 @@ public class BatteryOptimizerWorker(
         string hotWaterTankEntity = Entities.HotWaterTankTempEntity;
         string hotWaterModeEntity = Entities.HotWaterModeEntity;
 
-        var soc = await ha.GetStateAsync(socEntity, ct);
-        var batteryPower = await ha.GetStateWithUnitAsync(batteryPowerEntity, ct);
-        var homePower = await ha.GetStateWithUnitAsync(homePowerEntity, ct);
-        var hotWaterTemp = await ha.GetStateWithUnitAsync(hotWaterTankEntity, ct);
-        var gridStatus = await ha.GetStateAsync(gridStatusEntity, ct);
+        var soc = snap.Soc;
+        var batteryPower = snap.BatteryPower;
+        var homePower = snap.HomePower;
+        var hotWaterTemp = snap.HotWaterTemp;
+        var gridStatus = snap.GridStatus;
         state.SetGridStatus(gridStatus);
-        var telemetrySample = await telemetry.ReadSampleAsync(ha, ct);
+        var telemetrySample = snap.Telemetry;
 
-        if (!string.Equals(gridStatus.Trim(), "On grid", StringComparison.OrdinalIgnoreCase))
+        if (!snap.OnGrid)
         {
             logger.LogInformation(
                 "Skipping AI optimization because grid status is {GridStatus}.",
@@ -327,20 +329,20 @@ public class BatteryOptimizerWorker(
             return;
         }
 
-        IAmberAdapter amber = new AmberAdapter(ha);
-        var generalSeries = await amber.ReadAsync(generalEntity, ct);
-        var feedInSeries = await amber.ReadAsync(feedInEntity, ct);
+        var inputs = await source.ReadInputsAsync(snap, ha, ct);
+        var generalSeries = inputs.General;
+        var feedInSeries = inputs.FeedIn;
         var generalSummary = generalSeries.Compact(clock.GetUtcNow(), forecastHours);
         var feedInSummary = feedInSeries.Compact(clock.GetUtcNow(), forecastHours);
         var weatherSummary = await GetCompactWeatherAsync(haClient, weatherEntity, forecastHours, logger, ct);
 
-        var solcast = await new SolcastAdapter(ha).ReadAsync(solarEntity, remainingSolarEntity, Entities.SolarForecastTomorrowEntity, ct);
+        var solcast = inputs.Solcast;
         if ((solcast.TodayError ?? solcast.RemainingError) is { } solcastError)
             logger.LogWarning(solcastError, "Failed to fetch Solcast forecast for {ForecastEntity} / {RemainingEntity}", solarEntity, remainingSolarEntity);
         string solarSummary = solcast.Compact(clock.GetUtcNow(), forecastHours);
 
         string kwhBudgetSummary = "Unknown";
-        if (double.TryParse(soc, out double socPct))
+        if (double.TryParse(soc, NumberStyles.Float, CultureInfo.InvariantCulture, out double socPct))
         {
             double storedKwh = Math.Round((socPct / 100.0) * batteryCapacityKwh, 2);
             double neededToFullKwh = Math.Round(batteryCapacityKwh - storedKwh, 2);
@@ -351,23 +353,14 @@ public class BatteryOptimizerWorker(
             kwhBudgetSummary = $"{storedKwh} kWh stored of {batteryCapacityKwh} kWh total ({usableAboveReserveKwh} kWh usable above {SocPlanner.N(hardFloorPct)}% floor; {neededToFullKwh} kWh needed to reach 100%)";
         }
 
-        double avgLoadKw = Math.Clamp(config.GetValue("Optimizer:AverageLoadKw", 0.9), 0.3, 3.0);
+        double avgLoadKw = inputs.Load.AvgLoadKw;
         double remainingSolarKwh = solcast.RemainingKwh;
         if (solcast.RemainingError is { } remainingError)
             logger.LogWarning(remainingError, "Could not read remaining solar for floor calculation; assuming 0 kWh.");
 
-        string currentImportState;
-        try
-        {
-            currentImportState = await ha.GetStateAsync(generalEntity, ct);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Could not read current import price for the hot water check.");
-            currentImportState = "unknown";
-        }
+        string currentImportState = inputs.CurrentImportState;
 
-        double solarConfidence = Math.Clamp(config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence), 0.1, 1.0);
+        double solarConfidence = snap.Settings.SolarConfidence;
         if (solcast.TodayError is not null)
             logger.LogWarning(solcast.TodayError, "Could not read the hourly solar forecast; using the lump-sum floor.");
         // Tomorrow's forecast tells when solar takes over from the battery in the morning; without it a default hour is used.
@@ -375,32 +368,21 @@ public class BatteryOptimizerWorker(
             logger.LogInformation("Could not read {Entity}; the morning solar start uses the default hour.", Entities.SolarForecastTomorrowEntity);
         var solarSlots = solcast.AllSlots();
         double morningSolarStartHour = Math.Clamp(config.GetValue("Optimizer:MorningSolarStartHour", SocPlanner.DefaultMorningSolarStartHour), 6, 10);
-        double morningLoadKw = Math.Clamp(config.GetValue("Optimizer:MorningLoadKw", 1.5), 0, 5);
-
-        // Optionally use the load actually measured on recent nights and mornings instead of the two options.
-        string measuredLoadText = "";
-        if (config.GetValue("Optimizer:LoadAutoEnabled", false))
-        {
-            var measured = MeasuredLoad.Compute(telemetryHistory.Read(9), clock.GetLocalNow(), config.GetValue("Telemetry:SampleIntervalMinutes", 5));
-            measuredLoadText = measured.Text(avgLoadKw, morningLoadKw);
-            if (measured.OvernightKw is double measuredNight) avgLoadKw = Math.Clamp(measuredNight, 0.3, 3.0);
-            if (measured.MorningKw is double measuredMorning) morningLoadKw = Math.Clamp(measuredMorning, 0, 5);
-        }
+        double morningLoadKw = inputs.Load.MorningLoadKw;
+        string measuredLoadText = inputs.Load.MeasuredText;
         double stopMarginPoints = Math.Clamp(config.GetValue("Optimizer:ExportStopMarginPoints", 2.0), 0, 10);
-        var forecastBias = config.GetValue("Optimizer:ForecastBiasAdjustEnabled", false) ? telemetryHistory.ReadBias() : null;
+        var forecastBias = inputs.ForecastBias;
 
         var tomorrowFeedIn = OutlookPoints(feedInSeries);
         var tomorrowImport = OutlookPoints(generalSeries);
         var tomorrowOutlook = TomorrowOutlook.Build(LocalNow, solarSlots, tomorrowFeedIn, tomorrowImport, DaytimeLoadKw, batteryCapacityKwh, conservePercent, solarConfidence);
         solarSummary += " | " + tomorrowOutlook.Text;
 
-        var car = await evGrab.ReadStatusAsync(ha, ct);
+        var car = inputs.Car;
         var solarDelivery = config.GetValue("Optimizer:HotWaterSolarScaling", true)
             ? SolarDelivery.Compute(telemetryHistory.Read(1), solarSlots, LocalNow)
             : new SolarDelivery.Result(1, 0, 0, false);
-        bool hotWaterIsFull = false;
-        try { hotWaterIsFull = string.Equals((await ha.GetStateAsync(hotWaterModeEntity, ct)).Trim(), "Full", StringComparison.OrdinalIgnoreCase); }
-        catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogDebug(ex, "Could not read {Entity}; hot water counts as not Full.", hotWaterModeEntity); }
+        bool hotWaterIsFull = inputs.HotWaterIsFull;
         var hotWaterFull = AssessFullHotWater(soc, hotWaterTemp, currentImportState, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, conservePercent,
             config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null,
             solarDelivery.Ratio, hotWaterIsFull);
@@ -410,14 +392,14 @@ public class BatteryOptimizerWorker(
         double exportPowerKw = maxExportWatts / 1000.0;
 
         // The export and import automations use a gap between their start and stop SOC; the add-on reads those gaps.
-        double exportSocHysteresis = await ha.ReadHelperNumberAsync(Entities.ExportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
-        double importSocHysteresis = await ha.ReadHelperNumberAsync(Entities.ImportSocHysteresisEntity, SocPlanner.DefaultHysteresis, ct);
+        double exportSocHysteresis = inputs.Helpers.ExportSocHysteresis;
+        double importSocHysteresis = inputs.Helpers.ImportSocHysteresis;
 
-        double exportPriceHysteresis = await ha.ReadHelperNumberAsync(Entities.ExportPriceHysteresisEntity, DefaultExportPriceHysteresis, ct);
-        double importPriceHysteresis = await ha.ReadHelperNumberAsync(Entities.ImportPriceHysteresisEntity, 0, ct);
+        double exportPriceHysteresis = inputs.Helpers.ExportPriceHysteresis;
+        double importPriceHysteresis = inputs.Helpers.ImportPriceHysteresis;
         // The cheap and stretch buy prices: the add-on options, or helpers of the same name when they exist (no restart needed to change them).
-        double cheapImportPrice = await ha.ReadHelperNumberAsync(Entities.CheapImportPriceEntity, config.GetValue("Optimizer:CheapImportPrice", 0.0), ct);
-        double stretchImportPrice = await ha.ReadHelperNumberAsync(Entities.StretchImportPriceEntity, config.GetValue("Optimizer:StretchImportPrice", 0.0), ct);
+        double cheapImportPrice = inputs.Helpers.CheapImportPrice;
+        double stretchImportPrice = inputs.Helpers.StretchImportPrice;
         double? homeLoadWatts = telemetrySample.HomePowerW ?? ParseWatts(homePower);
         if (telemetrySample.EvPowerW is > 200)
             homePower += $" (includes car charging {telemetrySample.EvPowerW.Value / 1000:0.0} kW)";
@@ -514,10 +496,8 @@ public class BatteryOptimizerWorker(
 
         // Force grid charge: a switch and a target SOC, both helpers. It beats the cheap and stretch rules and the floor.
         string forceEntity = Entities.ForceChargeEntity;
-        bool forceOn = false;
-        try { forceOn = string.Equals((await ha.GetStateAsync(forceEntity, ct)).Trim(), "on", StringComparison.OrdinalIgnoreCase); }
-        catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogDebug(ex, "Could not read {Entity}; force grid charge counts as off.", forceEntity); }
-        double forceTarget = await ha.ReadHelperNumberAsync(Entities.ForceChargeTargetEntity, config.GetValue("Optimizer:ForceChargeTargetSoc", 90.0), ct);
+        bool forceOn = inputs.Helpers.ForceOn;
+        double forceTarget = inputs.Helpers.ForceTarget;
         bool forceBuying = false;
         if (forceOn)
         {
@@ -1103,7 +1083,7 @@ public class BatteryOptimizerWorker(
         ForecastBiasReport? forecastBias,
         CancellationToken ct)
     {
-        if (!double.TryParse(soc, out double socPct))
+        if (!double.TryParse(soc, NumberStyles.Float, CultureInfo.InvariantCulture, out double socPct))
             return ("unknown", "unknown", "unknown", "unknown", "unknown", false, null);
 
         double storedKwh = (socPct / 100.0) * batteryCapacityKwh;
@@ -1119,8 +1099,8 @@ public class BatteryOptimizerWorker(
 
     // Conservative daytime assumptions: solar haircut for forecast error, and a daytime house load that
     // excludes the hot water element (measured 0.9-1.2 kW), which is reserved separately.
-    private const double DefaultSolarConfidence = 0.6;
-    private const double DaytimeLoadKw = 1.0;
+    private const double DefaultSolarConfidence = PlannerSettings.DefaultSolarConfidence;
+    private const double DaytimeLoadKw = PlannerSettings.DefaultDaytimeLoadKw;
 
     // Solar still to come before 18:00 minus the house load until then; negative when the load outweighs the solar.
     private static double NetSolarKwhUntil18(double remainingSolarKwh, double avgLoadKw, double hoursTo18, double solarConfidence) =>

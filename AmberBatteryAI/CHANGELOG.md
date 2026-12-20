@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The optimizer cycle now gathers its inputs into a typed snapshot (Snapshot, SnapshotInputs, PlannerSettings, LoadModel) before it decides. Behaviour is unchanged, except that the battery SOC is now always parsed with the invariant culture; two places used the current culture, which could misread a decimal SOC on a host with a comma decimal separator.
+
+
 ## 1.29.1
 
 ### Added
