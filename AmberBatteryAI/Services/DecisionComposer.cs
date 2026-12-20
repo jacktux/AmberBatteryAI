@@ -149,31 +149,15 @@ public static class DecisionComposer
             }
         }
 
-        if (hold && Is(decision.Mode, "DISCHARGE"))
-        {
-            decision = decision with { Mode = "SELF CONSUME" };
-            overrides.Add("mode DISCHARGE -> SELF CONSUME (look-ahead says HOLD for a better later window)");
-        }
+        var (holdMode, holdNote) = ModePolicy.ApplyHold(decision.Mode, hold);
+        if (holdNote is not null) { decision = decision with { Mode = holdMode }; overrides.Add(holdNote); }
 
-        // Clamp (C1)
-        double safeExportPrice = Math.Round(Math.Clamp(decision.ExportPrice, c.MinExportPrice, c.MaxExportPrice), 3);
-        double safeExportStopSoc = Math.Round(Math.Clamp(decision.ExportStopSoc, c.MinExportSoc, c.MaxExportSoc), 0);
-        double safeExportLimit = Math.Round(Math.Clamp(decision.ExportPowerLimit, 1000, Math.Max(1000, c.MaxExportWatts)), 0);
-        double safeImportPrice = Math.Round(Math.Clamp(decision.ImportPrice, c.MinImportPrice, c.MaxImportPrice), 2);
-        double safeImportStopSoc = Math.Round(Math.Clamp(decision.ImportStopSoc, c.MinImportSoc, c.MaxImportSoc), 0);
-        double safeImportLimit = Math.Round(Math.Clamp(decision.ImportPowerLimit, 1000, c.MaxPowerWatts), 0);
-
-        void NoteLimit(string name, double before, double after, double tolerance)
-        {
-            if (Math.Abs(before - after) > tolerance) overrides.Add($"{name} {F(before)} -> {F(after)} (limit)");
-        }
-        NoteLimit("export_price", decision.ExportPrice, safeExportPrice, 0.0005);
-        NoteLimit("export_stop_soc", decision.ExportStopSoc, safeExportStopSoc, 0.5);
-        NoteLimit("export_power_limit", decision.ExportPowerLimit, safeExportLimit, 0.5);
-        NoteLimit("import_price", decision.ImportPrice, safeImportPrice, 0.005);
-        NoteLimit("import_stop_soc", decision.ImportStopSoc, safeImportStopSoc, 0.5);
-        NoteLimit("import_power_limit", decision.ImportPowerLimit, safeImportLimit, 0.5);
-
+        var (safe, clampNotes) = SafetyClamp.Apply(
+            new SafetyClamp.Values(decision.ExportPrice, decision.ExportStopSoc, decision.ExportPowerLimit, decision.ImportPrice, decision.ImportStopSoc, decision.ImportPowerLimit),
+            new SafetyClamp.Limits(c.MinExportPrice, c.MaxExportPrice, c.MinExportSoc, c.MaxExportSoc, c.MaxExportWatts, c.MinImportPrice, c.MaxImportPrice, c.MinImportSoc, c.MaxImportSoc, c.MaxPowerWatts));
+        overrides.AddRange(clampNotes);
+        double safeExportPrice = safe.ExportPrice, safeExportStopSoc = safe.ExportStopSoc, safeExportLimit = safe.ExportLimit;
+        double safeImportPrice = safe.ImportPrice, safeImportStopSoc = safe.ImportStopSoc, safeImportLimit = safe.ImportLimit;
         // Grid buy: the system sets the import values, whatever the model said.
         var plan = c.GridBuy;
         if (plan.Buy && (!spike || c.ForceBuying))
@@ -204,28 +188,11 @@ public static class DecisionComposer
         }
 
         // Import policy (F9, G5)
-        if (Is(decision.Mode, "CHARGE") && SnapshotSource.ParseInvariant(c.CurrentImportState) is double importNow && importNow > safeImportPrice)
-        {
-            decision = decision with { Mode = "SELF CONSUME" };
-            overrides.Add($"mode CHARGE -> SELF CONSUME (import price now ${F(importNow)} is above the import threshold ${F(safeImportPrice)}, so no grid charging would start)");
-            safeImportStopSoc = Math.Round(Math.Clamp(c.SocNow, c.MinImportSoc, c.MaxImportSoc), 0);
-        }
-
-        if (!Is(decision.Mode, "CHARGE"))
-        {
-            double idleStop = Math.Round(Math.Clamp(c.SocNow, c.MinImportSoc, c.MaxImportSoc), 0);
-            if (Math.Abs(idleStop - safeImportStopSoc) > 0.5)
-                overrides.Add($"import_stop_soc {F(safeImportStopSoc)} -> {F(idleStop)} (mode is not CHARGE, so no grid charging)");
-            safeImportStopSoc = idleStop;
-        }
-
-        if (Is(decision.Mode, "CHARGE") && c.ImportMinStopSoc is double minStop && safeImportStopSoc < minStop)
-        {
-            double requested = safeImportStopSoc;
-            safeImportStopSoc = Math.Round(Math.Min(c.MaxImportSoc, minStop), 0);
-            overrides.Add($"import_stop_soc {F(requested)} -> {F(safeImportStopSoc)} (charging starts only below the stop SOC minus {F(c.ImportSocHysteresis)}%)");
-        }
-
+        var import = ImportPolicy.Apply(decision.Mode, safeImportPrice, safeImportStopSoc, SnapshotSource.ParseInvariant(c.CurrentImportState), c.SocNow,
+            c.MinImportSoc, c.MaxImportSoc, c.ImportMinStopSoc, c.ImportSocHysteresis);
+        decision = decision with { Mode = import.Mode! };
+        safeImportStopSoc = import.ImportStopSoc;
+        overrides.AddRange(import.Notes);
         // Price guard (E10, 0.10 margin)
         if (PriceGuard.LowerImport(safeImportPrice, safeExportPrice) is double lowered)
         {
@@ -234,18 +201,9 @@ public static class DecisionComposer
         }
 
         // Hot water (H3)
-        string? option = c.HotWaterOption, action = null;
-        if (c.HotWaterFullOk && option != "Full")
-        {
-            overrides.Add($"hot_water {option ?? "unset"} -> Full ({c.HotWaterDetail})");
-            option = "Full"; action = "Full";
-        }
-        else if (!c.HotWaterFullOk && option == "Full")
-        {
-            overrides.Add($"hot_water Full -> Minimal ({c.HotWaterDetail})");
-            option = "Minimal"; action = "Minimal";
-        }
-
+        var water = HotWaterPolicy.Apply(c.HotWaterOption, c.HotWaterFullOk, c.HotWaterDetail);
+        if (water.Note is not null) overrides.Add(water.Note);
+        string? option = water.Option, action = water.Action;
         return new ComposedDecision(decision, safeExportPrice, safeExportStopSoc, safeExportLimit, safeImportPrice, safeImportStopSoc, safeImportLimit,
             option, action, overrides, spikeApplied, leverApplied, leverResult, codeStopSoc, hold, paceText, disabled);
     }
