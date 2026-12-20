@@ -1,5 +1,4 @@
 using AmberBatteryAI.Models;
-using AmberBatteryAI.Models;
 
 namespace AmberBatteryAI.Services;
 

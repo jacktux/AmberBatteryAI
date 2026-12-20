@@ -65,7 +65,7 @@ public class OptimizationCycle(
     private async Task RunCoreAsync(CycleContext ctx, DecisionLogEntry entry, CancellationToken ct)
     {
         var haClient = HomeAssistantHttp.CreateClient(httpClientFactory, config);
-        IHomeAssistantClient ha
+        IHomeAssistantClient ha = new HomeAssistantClient(haClient, logger);
 
         // Master switch: when the helper is off nothing is read, decided or written. A missing helper counts as on.
         string masterSwitchEntity = Entities.MasterSwitchEntity;
@@ -247,7 +247,7 @@ public class OptimizationCycle(
             (cycle.Export.FloorKwh, cycle.Export.SurplusKwh, cycle.Export.BestWindow, cycle.Export.SuggestedPrice, cycle.Export.SuggestedPowerLimit, cycle.Export.Hold, cycle.Export.Envelope);
         double refillReserveKwh = reservePlan.TotalKwh;
         string keepNote = reservePlan.Note;
-        string exportPriceHysteresisText
+        string exportPriceHysteresisText = F(exportPriceHysteresis);
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)
             ? ExportPricePlanner.EffectiveSellFloor(sugForFloor, exportPriceHysteresis).ToString("0.000", CultureInfo.InvariantCulture)
             : "unknown";
@@ -611,7 +611,7 @@ public class OptimizationCycle(
 
     // Conservative daytime assumptions: solar haircut for forecast error, and a daytime house load that
     // excludes the hot water element (measured 0.9-1.2 kW), which is reserved separately.
-    private const double DaytimeLoadKw
+    private const double DaytimeLoadKw = PlannerSettings.DefaultDaytimeLoadKw;
 
     private static string? NormalizeHotWaterOption(string? value) => value?.Trim().ToUpperInvariant() switch
     {

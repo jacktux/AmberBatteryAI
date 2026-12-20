@@ -138,7 +138,7 @@ public class AmberAdapterTests
     {
         var s = Series("0.2", "neutral", Interval(Now.AddHours(-3), "0.1"), Interval(Now.AddHours(20), "0.1"));
         Assert.Equal("Current=$0.2 (neutral)", s.Compact(Now, 6));
-        Assert.Empty(s.PlannerSlots(Now, 6).Where(x => x.Time < Now));
+        Assert.DoesNotContain(s.PlannerSlots(Now, 6), x => x.Time < Now);
     }
 
     // ---- decision-log points ---------------------------------------------------------------------------------------

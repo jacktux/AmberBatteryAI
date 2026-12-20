@@ -472,7 +472,6 @@ public static class DayProjector
         var noSell = Run(unsold.EndSocPercent, ProjectionScenario.Base);
         var low = Run(todayBase.EndSocPercent, ProjectionScenario.Low);
         var high = Run(todayBase.EndSocPercent, ProjectionScenario.High);
-        double R(double v) => Math.Round(v, 2);
 
         var hours = ByHour(low, plan, high, false);
 

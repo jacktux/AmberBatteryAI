@@ -1,4 +1,5 @@
 # Changelog
+# Changelog
 
 ## 2.0.0
 
@@ -8,8 +9,8 @@
 - Decision publishing to `sensor.battery_ai_decision` is a separate sink; its 15 s timeout still never fails a run, and a failed run logs the inputs read so far.
 
 ### Fixed
-- The EV solar-grab threshold
-- The optimizer cycle now gathers its inputs into a typed snapshot (Snapshot, SnapshotInputs, PlannerSettings, LoadModel) before it decides. Behaviour is unchanged, except that the battery SOC is now always parsed with the invariant culture; two places used the current culture, which could misread a decimal SOC on a host with a comma decimal separator.
+- The EV solar-grab threshold (`EvThresholdPlanner`) now never goes below the active conserve floor (`EffectiveHardFloorPercent(conserve)`). Before, the worker passed the conserve value but the planner clamped only to the absolute 10% hard floor, so the clamp and the other planners could disagree. The day projection now takes its floor from the same `FloorPlanner` as the optimizer.
+- The battery SOC is now always parsed with `CultureInfo.InvariantCulture`. Two places used the current culture, which could misread a decimal SOC on a host with a comma decimal separator. The optimizer cycle now gathers its inputs into a typed snapshot (`Snapshot`, `SnapshotInputs`, `PlannerSettings`, `LoadModel`) before it decides.
 
 
 ## 1.29.1

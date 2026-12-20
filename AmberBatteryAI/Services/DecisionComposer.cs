@@ -150,7 +150,7 @@ public static class DecisionComposer
         }
 
         var (holdMode, holdNote) = ModePolicy.ApplyHold(decision.Mode, hold);
-        if (holdNote is not null) { decision = decision with { Mode = holdMode }; overrides.Add(holdNote); }
+        if (holdNote is not null) { decision = decision with { Mode = holdMode! }; overrides.Add(holdNote); }
 
         var (safe, clampNotes) = SafetyClamp.Apply(
             new SafetyClamp.Values(decision.ExportPrice, decision.ExportStopSoc, decision.ExportPowerLimit, decision.ImportPrice, decision.ImportStopSoc, decision.ImportPowerLimit),

@@ -1,6 +1,7 @@
 ## Architecture (2.0.0)
+# Architecture (2.0.0)
 
-The 2.0.0 refactor splits the optimizer into pure decision code, I/O adapters and a thin host. Behaviour is unchanged from 1.29.1 apart from the fixes listed in the CHANGELOG.
+The 2.0.0 refactor
 
 ### Domain (pure: no I/O, no `IConfiguration`, no `DateTime.Now`)
 - Model: `Snapshot`, `SnapshotInputs`, `PriceSeries`, `PlannerSettings`, `LoadModel`, `EvStatus`.
