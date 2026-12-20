@@ -890,7 +890,7 @@ public class BatteryOptimizerWorker(
                 && telemetrySample.FeedInPrice >= config.GetValue("Ev:HoldFeedInPrice", 0.15)),
             telemetrySample.FeedInPrice ?? 1,
             remainingSolarKwh > 1.0,
-            Math.Max(SocPlanner.HardFloorPercent, conservePercent),
+            SocPlanner.EffectiveHardFloorPercent(conservePercent),
             car,
             ct,
             socNow,

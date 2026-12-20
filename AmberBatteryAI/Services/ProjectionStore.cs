@@ -178,8 +178,9 @@ public class DayProjectionService(TelemetryHistoryService telemetry, ProjectionS
             };
 
             double FloorAt(DateTime t) =>
-                SocPlanner.HourlyFloorKwh(ctx.CapacityKwh, t, ctx.SolarSlots, ctx.AvgLoadKw, ctx.DaytimeLoadKw,
-                    t.TimeOfDay < TimeSpan.FromHours(16.5) ? ctx.HeatingReserveKwh : 0, ctx.SolarConfidence, ctx.ConservePercent, ctx.MorningSolarStartHour, ctx.MorningLoadKw) ?? ctx.FloorKwh;
+                FloorPlanner.Floor(new FloorInput(null, ctx.CapacityKwh, 0, ctx.AvgLoadKw, ctx.DaytimeLoadKw,
+                    t.TimeOfDay < TimeSpan.FromHours(16.5) ? ctx.HeatingReserveKwh : 0, t, ctx.ConservePercent, ctx.SolarConfidence, ctx.SolarSlots,
+                    ctx.MorningSolarStartHour, ctx.MorningLoadKw, 0), ctx.FloorKwh).Kwh;
 
             var bias = telemetry.ReadBias();
             var input = new ProjectionInput

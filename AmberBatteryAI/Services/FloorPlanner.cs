@@ -32,6 +32,19 @@ public sealed record FloorResult(double? Kwh, double FloorSoc, double StoredKwh,
 public static class FloorPlanner
 {
     /// <summary>
+    /// The floor in kWh at <see cref="FloorInput.Now"/>: the hourly balance, else <paramref name="fallbackKwh"/> when given, else the lump-sum floor.
+    /// The day projection passes the floor the optimizer just computed as its fallback.
+    /// </summary>
+    public static (double Kwh, FloorSource Source) Floor(FloorInput i, double? fallbackKwh = null)
+    {
+        var hourly = SocPlanner.HourlyFloorKwh(i.CapacityKwh, i.Now, i.SolarSlots, i.AvgLoadKw, i.DaytimeLoadKw, i.HeatingReserveKwh,
+            i.SolarConfidence, i.ConservePercent, i.MorningSolarStartHour, i.MorningLoadKw);
+        if (hourly.HasValue) return (hourly.Value, FloorSource.Hourly);
+        if (fallbackKwh.HasValue) return (fallbackKwh.Value, FloorSource.LumpSum);
+        return (SocPlanner.FloorKwh(i.CapacityKwh, i.AvgLoadKw, i.NetSolarKwhUntil18, i.HeatingReserveKwh, i.Now.TimeOfDay.TotalHours, i.ConservePercent), FloorSource.LumpSum);
+    }
+
+    /// <summary>
     /// Hourly backward balance, falling back to the lump-sum floor when there is no solar forecast. The surplus is what is stored
     /// above the floor and the reserve. The floor SOC is the floor plus the reserve, never below the hard floor.
     /// </summary>
@@ -42,20 +55,7 @@ public static class FloorPlanner
             return new FloorResult(null, hardFloorSoc, 0, null, FloorSource.Unknown, i.ReserveKwh);
 
         double stored = socPct / 100.0 * i.CapacityKwh;
-        double floorKwh;
-        FloorSource source;
-        var hourly = SocPlanner.HourlyFloorKwh(i.CapacityKwh, i.Now, i.SolarSlots, i.AvgLoadKw, i.DaytimeLoadKw, i.HeatingReserveKwh,
-            i.SolarConfidence, i.ConservePercent, i.MorningSolarStartHour, i.MorningLoadKw);
-        if (hourly.HasValue)
-        {
-            floorKwh = hourly.Value;
-            source = FloorSource.Hourly;
-        }
-        else
-        {
-            floorKwh = SocPlanner.FloorKwh(i.CapacityKwh, i.AvgLoadKw, i.NetSolarKwhUntil18, i.HeatingReserveKwh, i.Now.TimeOfDay.TotalHours, i.ConservePercent);
-            source = FloorSource.LumpSum;
-        }
+        var (floorKwh, source) = Floor(i);
 
         // The prompt and the planners saw the floor rounded to two places.
         floorKwh = Math.Round(floorKwh, 2);

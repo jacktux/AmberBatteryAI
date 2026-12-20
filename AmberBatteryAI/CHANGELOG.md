@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- The EV solar-grab threshold now never goes below the active conserve floor (EffectiveHardFloorPercent(conserve)). Before, the worker passed the conserve value but the planner clamped only to the absolute 10% hard floor, so the clamp and the other planners could disagree. The day projection now takes its floor from the same FloorPlanner as the optimizer.
 - The optimizer cycle now gathers its inputs into a typed snapshot (Snapshot, SnapshotInputs, PlannerSettings, LoadModel) before it decides. Behaviour is unchanged, except that the battery SOC is now always parsed with the invariant culture; two places used the current culture, which could misread a decimal SOC on a host with a comma decimal separator.
 
 

@@ -50,7 +50,8 @@ public static class EvThresholdPlanner
 {
     public static EvGrabDecision Decide(EvGrabInput i)
     {
-        double floor = Math.Clamp(i.FloorPercent, SocPlanner.HardFloorPercent, 100);
+        // Never below the active conserve floor, whatever floor the caller passed (F4).
+        double floor = Math.Max(Math.Clamp(i.FloorPercent, SocPlanner.HardFloorPercent, 100), SocPlanner.EffectiveHardFloorPercent(i.ConservePercent));
         double basePct = Math.Clamp(i.BasePercent, 0, 100);
 
         if (i.CarAtLimit)
