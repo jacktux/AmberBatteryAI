@@ -409,31 +409,29 @@ public class BatteryOptimizerWorker(
         var peak = PeakPrep.Find(LocalNow, peakSettings, tomorrowFeedIn, forecastBias);
         var laterCutoff = RefillHorizon.Cutoff(LocalNow, tomorrowOutlook.SolarKwh > 0, solarSlots, avgLoadKw, DaytimeLoadKw, solarConfidence, morningSolarStartHour, morningLoadKw);
         // What tomorrow's solar cannot replace stays in the battery; everything else above the floor can be sold tonight.
-        double refillReserveKwh = laterCutoff is null || !config.GetValue("Optimizer:RefillKeepEnabled", false) ? 0 : RefillHorizon.KeepKwh(tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh);
         // Energy bought recently is not sold below its break-even price: keep it above the floor while the live price is lower.
-        string keepNote = "tomorrow's solar cannot fully refill the battery";
-        if (config.GetValue("Optimizer:NoLossSellEnabled", true))
-        {
-            var bought = BoughtEnergy.Compute(telemetryHistory.Read(2), clock.GetLocalNow(), config.GetValue("Optimizer:NoLossSellHours", 8.0));
-            double keepBought = BoughtEnergy.KeepKwh(bought, telemetrySample.FeedInPrice, ExportPricePlanner.ExtremeSpikeDollars);
-            if (keepBought > 0)
-            {
-                refillReserveKwh += keepBought;
-                keepNote = $"{keepBought:0.#} kWh was bought from the grid at about ${bought.AvgPrice:0.###} and the live feed-in ${telemetrySample.FeedInPrice:0.###} is below its break-even ${bought.BreakEvenFeedIn():0.###}";
-            }
-        }
+        bool noLossSell = config.GetValue("Optimizer:NoLossSellEnabled", true);
+        var boughtEnergy = noLossSell ? BoughtEnergy.Compute(telemetryHistory.Read(2), clock.GetLocalNow(), config.GetValue("Optimizer:NoLossSellHours", 8.0)) : null;
+        var reservePlan = ReservePlanner.Plan(new ReserveInput(config.GetValue("Optimizer:RefillKeepEnabled", false), laterCutoff is not null,
+            tomorrowOutlook.RoomKwh, tomorrowOutlook.NetSolarKwh, noLossSell, boughtEnergy, telemetrySample.FeedInPrice, ExportPricePlanner.ExtremeSpikeDollars));
+        double refillReserveKwh = reservePlan.TotalKwh;
+        string keepNote = reservePlan.Note;
         var midday = MiddayExport.From(config);
         var middayStatus = MiddayExport.Assess(midday.Enabled ? telemetryHistory.BuildMiddayExportKwh(midday) : 0, midday, clock.GetLocalNow());
-        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = BuildComputedValues(feedInSeries, soc, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, hotWaterFull.ReserveKwh, exportPowerKw, forecastHours, exportPriceHysteresis, homeLoadWatts, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, keepNote, stopMarginPoints, forecastBias, ct);
+        var floorResult = FloorPlanner.Compute(new FloorInput(snap.SocPercent, batteryCapacityKwh,
+            NetSolarKwhUntil18(remainingSolarKwh, avgLoadKw, Math.Max(0, 18 - LocalNow.TimeOfDay.TotalHours), solarConfidence),
+            avgLoadKw, DaytimeLoadKw, hotWaterFull.ReserveKwh, LocalNow, conservePercent, solarConfidence, solarSlots, morningSolarStartHour,
+            morningLoadKw, refillReserveKwh));
+        var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) = BuildComputedValues(feedInSeries, floorResult, batteryCapacityKwh, exportPowerKw, forecastHours,
+            exportPriceHysteresis, homeLoadWatts, maxExportWatts, Math.Max(0.5, config.GetValue("Optimizer:IntervalMinutes", 30) / 60.0), midday, middayStatus.PenaltyActive, peak, laterCutoff, refillReserveKwh, keepNote, stopMarginPoints, forecastBias, ct);
         string exportPriceHysteresisText = F(exportPriceHysteresis);
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)
             ? ExportPricePlanner.EffectiveSellFloor(sugForFloor, exportPriceHysteresis).ToString("0.000", CultureInfo.InvariantCulture)
             : "unknown";
 
-        bool floorParsed = double.TryParse(floorKwh, NumberStyles.Float, CultureInfo.InvariantCulture, out double floorKwhValue) && batteryCapacityKwh > 0;
-        double floorSoc = floorParsed
-            ? Math.Max(SocPlanner.EffectiveHardFloorPercent(conservePercent), (floorKwhValue + refillReserveKwh) / batteryCapacityKwh * 100.0)
-            : SocPlanner.EffectiveHardFloorPercent(conservePercent);
+        bool floorParsed = floorResult.Known && floorResult.UsableForPlanning;
+        double floorKwhValue = floorResult.Kwh ?? 0;
+        double floorSoc = floorResult.FloorSoc;
 
         // Same rounding and limits as the stop SOC that is applied below, so the model sees the real start level.
         double plannedExportStopSoc = Math.Round(Math.Clamp(Math.Min(100.0, floorSoc + stopMarginPoints), config.GetValue("Optimizer:MinExportStopSoc", 20.0), config.GetValue("Optimizer:MaxExportStopSoc", 95.0)), 0);
@@ -1057,20 +1055,12 @@ public class BatteryOptimizerWorker(
     }
 
     private (string FloorKwh, string SurplusKwh, string BestWindow, string SuggestedExportPrice, string SuggestedExportPowerLimit, bool LookAheadHold, LeverEnvelope? Envelope) BuildComputedValues(PriceSeries feedIn,
-        string soc,
+        FloorResult floor,
         double batteryCapacityKwh,
-        double remainingSolarKwh,
-        double avgLoadKw,
-        double heatingReserveKwh,
         double exportPowerKw,
         int hoursAhead,
         double exportPriceHysteresis,
         double? homeLoadWatts,
-        double conservePercent,
-        double solarConfidence,
-        IReadOnlyList<SocPlanner.SolarSlot> solarSlots,
-        double morningSolarStartHour,
-        double morningLoadKw,
         double maxExportWatts,
         double coverHours,
         MiddayExport.Settings midday,
@@ -1083,12 +1073,10 @@ public class BatteryOptimizerWorker(
         ForecastBiasReport? forecastBias,
         CancellationToken ct)
     {
-        if (!double.TryParse(soc, NumberStyles.Float, CultureInfo.InvariantCulture, out double socPct))
+        if (floor.Kwh is not double floorKwh || floor.SurplusKwh is not double surplusKwh)
             return ("unknown", "unknown", "unknown", "unknown", "unknown", false, null);
 
-        double storedKwh = (socPct / 100.0) * batteryCapacityKwh;
-        double floorKwh = CalculateFloorKwh(batteryCapacityKwh, remainingSolarKwh, avgLoadKw, heatingReserveKwh, LocalNow, conservePercent, solarConfidence, solarSlots, morningSolarStartHour, morningLoadKw);
-        double surplusKwh = Math.Max(0, Math.Round(storedKwh - floorKwh - refillReserveKwh, 2));
+        double storedKwh = floor.StoredKwh;
         double sellableKwh = Math.Max(0, SocPlanner.SellableKwh(storedKwh, floorKwh, batteryCapacityKwh, stopMarginPoints) - refillReserveKwh);
         var (bestWindow, suggested, powerLimit, hold, envelope) = GetBestFeedInWindow(feedIn, hoursAhead, sellableKwh, surplusKwh, exportPowerKw, exportPriceHysteresis, homeLoadWatts, maxExportWatts, coverHours, midday, middayPenaltyActive, peak, laterCutoff, forecastBias, ct);
 
@@ -1105,17 +1093,6 @@ public class BatteryOptimizerWorker(
     // Solar still to come before 18:00 minus the house load until then; negative when the load outweighs the solar.
     private static double NetSolarKwhUntil18(double remainingSolarKwh, double avgLoadKw, double hoursTo18, double solarConfidence) =>
         remainingSolarKwh * 0.9 * solarConfidence - Math.Max(avgLoadKw, DaytimeLoadKw) * hoursTo18;
-
-    private double CalculateFloorKwh(double capacityKwh, double remainingSolarKwh, double avgLoadKw, double heatingReserveKwh, DateTime localNow, double conservePercent, double solarConfidence, IReadOnlyList<SocPlanner.SolarSlot> solarSlots, double morningSolarStartHour, double morningLoadKw)
-    {
-        var hourly = SocPlanner.HourlyFloorKwh(capacityKwh, localNow, solarSlots, avgLoadKw, DaytimeLoadKw, heatingReserveKwh, solarConfidence, conservePercent, morningSolarStartHour, morningLoadKw);
-        if (hourly.HasValue)
-            return hourly.Value;
-
-        double hour = localNow.TimeOfDay.TotalHours;
-        double netSolarKwh = NetSolarKwhUntil18(remainingSolarKwh, avgLoadKw, Math.Max(0, 18 - hour), solarConfidence);
-        return SocPlanner.FloorKwh(capacityKwh, avgLoadKw, netSolarKwh, heatingReserveKwh, hour, conservePercent);
-    }
 
     private (string Window, string Suggested, string PowerLimit, bool Hold, LeverEnvelope? Envelope) GetBestFeedInWindow(PriceSeries feedIn, int hoursAhead, double sellableKwh, double surplusKwh, double exportPowerKw, double exportPriceHysteresis, double? homeLoadWatts, double maxExportWatts, double coverHours, MiddayExport.Settings midday, bool middayPenaltyActive, PeakPrep.Peak? peak, DateTimeOffset? laterCutoff, ForecastBiasReport? forecastBias, CancellationToken ct)
     {
