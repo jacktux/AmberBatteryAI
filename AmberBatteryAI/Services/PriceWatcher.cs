@@ -72,7 +72,8 @@ public class PriceWatcher(
         var lastRun = state.LastRunUtc;
         if (lastRun is null || state.IsRunning) return;
 
-        using var http = reader.CreateClient();
+        using var httpClient = reader.CreateClient();
+        IHomeAssistantClient http = reader.Wrap(httpClient);
         var now = DateTimeOffset.Now;
 
         if (config.GetValue("Ev:HotWaterGuard", true) && await CheckCarAsync(http, lastRun.Value, ct))
@@ -142,7 +143,7 @@ public class PriceWatcher(
     }
 
     /// <summary>Watches the car charger: a run starts when the car begins charging while hot water is on Full. Returns true when a run was triggered.</summary>
-    private async Task<bool> CheckCarAsync(HttpClient http, DateTimeOffset lastRun, CancellationToken ct)
+    private async Task<bool> CheckCarAsync(IHomeAssistantClient http, DateTimeOffset lastRun, CancellationToken ct)
     {
         double? watts = await reader.ReadEvPowerWAsync(http, ct);
         double? previous = _previousCarWatts;
@@ -155,8 +156,7 @@ public class PriceWatcher(
         string? mode = null;
         try
         {
-            var json = await http.GetFromJsonAsync<JsonElement>($"api/states/{modeEntity}", ct);
-            mode = json.TryGetProperty("state", out var s) ? s.GetString() : null;
+            mode = HaPayload.State(await http.GetStateJsonAsync(modeEntity, ct));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
@@ -171,12 +171,12 @@ public class PriceWatcher(
         return true;
     }
 
-    private static async Task<List<ForecastPoint>?> ReadForecastAsync(HttpClient http, string entityId, DateTimeOffset now, CancellationToken ct)
+    private static async Task<List<ForecastPoint>?> ReadForecastAsync(IHomeAssistantClient http, string entityId, DateTimeOffset now, CancellationToken ct)
     {
         try
         {
-            var json = await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            return json.TryGetProperty("attributes", out var attrs) ? TelemetryReader.ParseForecast(attrs, now - PriceWatchRules.MaxPointAge, 48) : null;
+            var series = await new AmberAdapter(http).ReadAsync(entityId, ct);
+            return series.Points(now - PriceWatchRules.MaxPointAge, 48);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
@@ -184,12 +184,11 @@ public class PriceWatcher(
         }
     }
 
-    private static async Task<double?> ReadPriceAsync(HttpClient http, string entityId, CancellationToken ct)
+    private static async Task<double?> ReadPriceAsync(IHomeAssistantClient http, string entityId, CancellationToken ct)
     {
         try
         {
-            var json = await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            string? text = json.TryGetProperty("state", out var s) ? s.GetString() : null;
+            string? text = HaPayload.State(await http.GetStateJsonAsync(entityId, ct));
             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) ? v : null;
         }
         catch (Exception) when (!ct.IsCancellationRequested)
@@ -198,12 +197,11 @@ public class PriceWatcher(
         }
     }
 
-    private static async Task<bool> IsOnAsync(HttpClient http, string entityId, CancellationToken ct)
+    private static async Task<bool> IsOnAsync(IHomeAssistantClient http, string entityId, CancellationToken ct)
     {
         try
         {
-            var json = await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            return json.TryGetProperty("state", out var s) && string.Equals(s.GetString(), "on", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(HaPayload.State(await http.GetStateJsonAsync(entityId, ct)), "on", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
@@ -211,12 +209,11 @@ public class PriceWatcher(
         }
     }
 
-    private static async Task<bool> IsOffAsync(HttpClient http, string entityId, CancellationToken ct)
+    private static async Task<bool> IsOffAsync(IHomeAssistantClient http, string entityId, CancellationToken ct)
     {
         try
         {
-            var json = await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            return json.TryGetProperty("state", out var s) && string.Equals(s.GetString(), "off", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(HaPayload.State(await http.GetStateJsonAsync(entityId, ct)), "off", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

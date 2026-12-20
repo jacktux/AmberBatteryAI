@@ -248,7 +248,7 @@ public class SolcastAdapterTests
     private static (SolcastAdapter Adapter, FakeHaHandler Ha) Make()
     {
         var ha = new FakeHaHandler();
-        return (new SolcastAdapter(new HttpClient(ha, disposeHandler: false) { BaseAddress = new Uri("http://ha.test/") }), ha);
+        return (new SolcastAdapter(new HomeAssistantClient(new HttpClient(ha, disposeHandler: false) { BaseAddress = new Uri("http://ha.test/") }, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)), ha);
     }
 
     [Fact]

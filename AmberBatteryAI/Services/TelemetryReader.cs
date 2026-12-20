@@ -23,6 +23,9 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
 
     public string FeedInEntity => Entities.FeedInPriceEntity;
 
+    /// <summary>The Home Assistant seam over a client from <see cref="CreateClient"/>.</summary>
+    public IHomeAssistantClient Wrap(HttpClient http) => new HomeAssistantClient(http, logger);
+
     public HttpClient CreateClient()
     {
         var client = httpClientFactory.CreateClient();
@@ -36,7 +39,7 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
         return client;
     }
 
-    public async Task<TelemetrySample> ReadSampleAsync(HttpClient client, CancellationToken ct)
+    public async Task<TelemetrySample> ReadSampleAsync(IHomeAssistantClient client, CancellationToken ct)
     {
         double? gridRaw = await ReadWattsAsync(client, Entities.GridPowerEntity, ct);
         var (gridImport, gridExport) = TelemetryMath.SplitGrid(gridRaw, config.GetValue("HomeAssistant:GridPowerPositiveIsImport", true));
@@ -57,7 +60,7 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
         };
     }
 
-    public async Task<ActiveSetpoints> ReadSetpointsAsync(HttpClient client, CancellationToken ct) => new()
+    public async Task<ActiveSetpoints> ReadSetpointsAsync(IHomeAssistantClient client, CancellationToken ct) => new()
     {
         ExportPrice = await ReadNumberAsync(client, ExportPriceHelper, ct),
         ExportStopSoc = await ReadNumberAsync(client, ExportStopSocHelper, ct),
@@ -69,18 +72,18 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
     };
 
     /// <summary>The car charger power in watts, or null when the entity is unset or unavailable.</summary>
-    public async Task<double?> ReadEvPowerWAsync(HttpClient client, CancellationToken ct)
+    public async Task<double?> ReadEvPowerWAsync(IHomeAssistantClient client, CancellationToken ct)
     {
         string? entity = Entities.EvPowerEntity;
         return string.IsNullOrWhiteSpace(entity) ? null : await ReadWattsAsync(client, entity, ct);
     }
 
-    public async Task<List<ForecastPoint>?> ReadFeedInForecastAsync(HttpClient client, int hoursAhead, CancellationToken ct)
+    public async Task<List<ForecastPoint>?> ReadFeedInForecastAsync(IHomeAssistantClient client, int hoursAhead, CancellationToken ct)
     {
         try
         {
-            var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{FeedInEntity}", ct);
-            return json.TryGetProperty("attributes", out var attrs) ? ParseForecast(attrs, DateTimeOffset.Now, hoursAhead) : null;
+            var series = await new AmberAdapter(client).ReadAsync(FeedInEntity, ct);
+            return series.Points(DateTimeOffset.Now, hoursAhead);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -89,41 +92,14 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
         }
     }
 
-    /// <summary>The Amber "forecast" attribute as points at or after <paramref name="now"/>, with their lead time.</summary>
-    public static List<ForecastPoint>? ParseForecast(JsonElement attributes, DateTimeOffset now, int hoursAhead)
-    {
-        if (!attributes.TryGetProperty("forecast", out var array) || array.ValueKind != JsonValueKind.Array)
-            return null;
-
-        var points = new List<ForecastPoint>();
-        foreach (var item in array.EnumerateArray())
-        {
-            if (!item.TryGetProperty("time", out var timeProp) ||
-                !DateTimeOffset.TryParse(timeProp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ||
-                !item.TryGetProperty("value", out var valueProp))
-                continue;
-
-            double price;
-            if (valueProp.ValueKind == JsonValueKind.Number) price = valueProp.GetDouble();
-            else if (valueProp.ValueKind != JsonValueKind.String ||
-                     !double.TryParse(valueProp.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out price)) continue;
-
-            double lead = (time - now).TotalMinutes;
-            if (lead < 0 || lead > hoursAhead * 60) continue;
-            points.Add(new ForecastPoint { Time = time, LeadMinutes = Math.Round(lead, 1), Price = price });
-        }
-
-        return points.OrderBy(p => p.Time).ToList();
-    }
-
-    private async Task<double?> ReadNumberAsync(HttpClient client, string? entityId, CancellationToken ct) =>
+    private async Task<double?> ReadNumberAsync(IHomeAssistantClient client, string? entityId, CancellationToken ct) =>
         (await ReadStateAsync(client, entityId, ct))?.Value;
 
-    private async Task<string?> ReadTextAsync(HttpClient client, string? entityId, CancellationToken ct) =>
+    private async Task<string?> ReadTextAsync(IHomeAssistantClient client, string? entityId, CancellationToken ct) =>
         (await ReadStateAsync(client, entityId, ct))?.Text;
 
     /// <summary>Power in watts, converting from kW when the entity says so.</summary>
-    private async Task<double?> ReadWattsAsync(HttpClient client, string? entityId, CancellationToken ct)
+    private async Task<double?> ReadWattsAsync(IHomeAssistantClient client, string? entityId, CancellationToken ct)
     {
         var state = await ReadStateAsync(client, entityId, ct);
         if (state?.Value is not double value) return null;
@@ -132,19 +108,17 @@ public class TelemetryReader(IHttpClientFactory httpClientFactory, IConfiguratio
 
     private record EntityState(string Text, double? Value, string? Unit);
 
-    private async Task<EntityState?> ReadStateAsync(HttpClient client, string? entityId, CancellationToken ct)
+    private async Task<EntityState?> ReadStateAsync(IHomeAssistantClient client, string? entityId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(entityId)) return null;
 
         try
         {
-            var json = await client.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            string text = json.TryGetProperty("state", out var s) ? s.GetString() ?? "" : "";
+            var json = await client.GetStateJsonAsync(entityId, ct);
+            string text = HaPayload.State(json) ?? "";
             if (text is "" or "unknown" or "unavailable") return null;
 
-            string? unit = json.TryGetProperty("attributes", out var attrs) && attrs.TryGetProperty("unit_of_measurement", out var u)
-                ? u.GetString()
-                : null;
+            string? unit = HaPayload.Unit(json);
             double? value = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed)
                 ? parsed
                 : null;

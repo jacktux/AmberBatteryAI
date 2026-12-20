@@ -143,7 +143,7 @@ public interface ISolcastAdapter
     Task<SolcastForecast> ReadAsync(string todayEntity, string remainingEntity, string tomorrowEntity, CancellationToken ct);
 }
 
-public sealed class SolcastAdapter(HttpClient http) : ISolcastAdapter
+public sealed class SolcastAdapter(IHomeAssistantClient ha) : ISolcastAdapter
 {
     public async Task<SolcastForecast> ReadAsync(string todayEntity, string remainingEntity, string tomorrowEntity, CancellationToken ct)
     {
@@ -157,7 +157,7 @@ public sealed class SolcastAdapter(HttpClient http) : ISolcastAdapter
     {
         try
         {
-            return (SolcastSeries.Parse(await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct)), null);
+            return (SolcastSeries.Parse(await ha.GetStateJsonAsync(entityId, ct)), null);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

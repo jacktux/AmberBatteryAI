@@ -10,6 +10,9 @@ public interface IHomeAssistantClient
     /// <summary>The entity's state text ("unknown" when the payload has no state). Throws when the call fails.</summary>
     Task<string> GetStateAsync(string entityId, CancellationToken ct);
 
+    /// <summary>The whole <c>api/states/{id}</c> payload (state and attributes). Throws when the call fails; read it with <see cref="HaPayload"/>.</summary>
+    Task<JsonElement> GetStateJsonAsync(string entityId, CancellationToken ct);
+
     /// <summary>State plus unit ("12 °C"). Never throws: any failure gives "unavailable".</summary>
     Task<string> GetStateWithUnitAsync(string entityId, CancellationToken ct);
 
@@ -23,8 +26,24 @@ public interface IHomeAssistantClient
     Task CallServiceAsync(string domain, string service, object payload, CancellationToken ct);
 }
 
+/// <summary>Reads the parts of an <c>api/states/{id}</c> payload the tolerant readers need. Never throws on an odd shape.</summary>
+public static class HaPayload
+{
+    /// <summary>The state text, or null when the payload has no string state.</summary>
+    public static string? State(JsonElement payload) =>
+        payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("state", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+
+    /// <summary>The <c>unit_of_measurement</c> attribute, or null.</summary>
+    public static string? Unit(JsonElement payload) =>
+        payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("attributes", out var a) && a.ValueKind == JsonValueKind.Object
+            && a.TryGetProperty("unit_of_measurement", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+}
+
 public sealed class HomeAssistantClient(HttpClient http, ILogger logger) : IHomeAssistantClient
 {
+    public Task<JsonElement> GetStateJsonAsync(string entityId, CancellationToken ct) =>
+        http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
+
     public async Task<string> GetStateAsync(string entityId, CancellationToken ct)
     {
         var json = await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);

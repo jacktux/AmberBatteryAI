@@ -105,7 +105,7 @@ public class ForecastErrorTests
             ] }
             """);
 
-        var points = TelemetryReader.ParseForecast(doc.RootElement, now, 6)!;
+        var points = PriceSeries.ParseAttributes(doc.RootElement).Points(now, 6)!;
 
         Assert.Equal(new[] { 30.0, 60.0 }, points.Select(p => p.LeadMinutes));
         Assert.Equal(new[] { 0.12, 0.15 }, points.Select(p => p.Price));

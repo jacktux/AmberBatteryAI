@@ -114,15 +114,15 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
     public bool Enabled => config.GetValue("Ev:Enabled", false);
 
     /// <summary>Reads the car's SOC, charge limit and priority helper. Empty or missing entities give unknown values; never throws.</summary>
-    public async Task<EvStatus> ReadStatusAsync(HttpClient ha, CancellationToken ct)
+    public async Task<EvStatus> ReadStatusAsync(IHomeAssistantClient ha, CancellationToken ct)
     {
         async Task<string?> Text(string? entity)
         {
             if (string.IsNullOrWhiteSpace(entity)) return null;
             try
             {
-                var json = await ha.GetFromJsonAsync<JsonElement>($"api/states/{entity}", ct);
-                return json.TryGetProperty("state", out var s) ? s.GetString() : null;
+                var json = await ha.GetStateJsonAsync(entity, ct);
+                return HaPayload.State(json);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -150,7 +150,7 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
 
     private string Entity => Entities.EvGrabThresholdEntity;
 
-    public async Task<EvGrabResult?> ApplyAsync(HttpClient ha, bool hold, double feedInPrice, bool solarLeft, double floorPercent, EvStatus? car, CancellationToken ct,
+    public async Task<EvGrabResult?> ApplyAsync(IHomeAssistantClient ha, bool hold, double feedInPrice, bool solarLeft, double floorPercent, EvStatus? car, CancellationToken ct,
         double? socPercent = null, double capacityKwh = 0, double? solarSurplusKwh = null, double conservePercent = 0)
     {
         if (!Enabled) return await RestoreAsync(ha, ct);
@@ -181,7 +181,7 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
     }
 
     /// <summary>Puts the user's own value back (master switch off or feature turned off). Does nothing if the user changed it since.</summary>
-    public async Task<EvGrabResult?> RestoreAsync(HttpClient ha, CancellationToken ct)
+    public async Task<EvGrabResult?> RestoreAsync(IHomeAssistantClient ha, CancellationToken ct)
     {
         try
         {
@@ -202,17 +202,21 @@ public class EvGrabService(PromptStorageService promptStorage, IConfiguration co
         }
     }
 
-    private async Task<double?> ReadAsync(HttpClient ha, CancellationToken ct)
-    {
-        var json = await ha.GetFromJsonAsync<JsonElement>($"api/states/{Entity}", ct);
-        return json.TryGetProperty("state", out var s) && double.TryParse(s.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
-    }
+    private async Task<double?> ReadAsync(IHomeAssistantClient ha, CancellationToken ct) =>
+        double.TryParse(await ha.GetStateAsync(Entity, ct), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
 
-    private async Task<bool> WriteAsync(HttpClient ha, double value, CancellationToken ct)
+    private async Task<bool> WriteAsync(IHomeAssistantClient ha, double value, CancellationToken ct)
     {
-        var response = await ha.PostAsJsonAsync("api/services/input_number/set_value", new { entity_id = Entity, value }, ct);
-        if (!response.IsSuccessStatusCode) logger.LogWarning("Setting {Entity} to {Value} failed: {Status}.", Entity, value, response.StatusCode);
-        return response.IsSuccessStatusCode;
+        try
+        {
+            await ha.SetInputNumberAsync(Entity, value, ct);
+            return true;
+        }
+        catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Setting {Entity} to {Value} failed.", Entity, value);
+            return false;
+        }
     }
 
     private EvGrabState? LoadState()

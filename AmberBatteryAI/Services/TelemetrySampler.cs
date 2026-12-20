@@ -31,7 +31,7 @@ public class TelemetrySampler(
             try
             {
                 using var http = reader.CreateClient();
-                samples.Append(await reader.ReadSampleAsync(http, stoppingToken));
+                samples.Append(await reader.ReadSampleAsync(reader.Wrap(http), stoppingToken));
 
                 if (DateTimeOffset.Now - lastReport >= ReportEvery)
                 {

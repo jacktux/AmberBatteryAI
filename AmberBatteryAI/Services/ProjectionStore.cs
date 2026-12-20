@@ -147,7 +147,7 @@ public record ProjectionContext
 /// <summary>Builds the day projection after each optimizer run and stores it. Read-only: it never writes to Home Assistant.</summary>
 public class DayProjectionService(TelemetryHistoryService telemetry, ProjectionStore store, IConfiguration config, ILogger<DayProjectionService> logger)
 {
-    public async Task UpdateAsync(HttpClient ha, ProjectionContext ctx, CancellationToken ct)
+    public async Task UpdateAsync(IHomeAssistantClient ha, ProjectionContext ctx, CancellationToken ct)
     {
         if (!config.GetValue("Projection:Enabled", true)) return;
 
@@ -234,17 +234,16 @@ public class DayProjectionService(TelemetryHistoryService telemetry, ProjectionS
         }
     }
 
-    private async Task<List<PricePoint>> ReadPricesAsync(HttpClient ha, string entityId, DateTimeOffset now, double hoursAhead, CancellationToken ct)
+    private async Task<List<PricePoint>> ReadPricesAsync(IHomeAssistantClient ha, string entityId, DateTimeOffset now, double hoursAhead, CancellationToken ct)
     {
         var points = new List<PricePoint>();
         try
         {
-            var json = await ha.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct);
-            if (json.TryGetProperty("state", out var state) &&
-                double.TryParse(state.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double current))
+            var series = await new AmberAdapter(ha).ReadAsync(entityId, ct);
+            if (double.TryParse(series.State, NumberStyles.Float, CultureInfo.InvariantCulture, out double current))
                 points.Add(new PricePoint(now, current));
 
-            if (json.TryGetProperty("attributes", out var attrs) && TelemetryReader.ParseForecast(attrs, now, (int)Math.Ceiling(hoursAhead)) is { } forecast)
+            if (series.Points(now, (int)Math.Ceiling(hoursAhead)) is { } forecast)
                 points.AddRange(forecast.Where(p => p.Time > now).Select(p => new PricePoint(p.Time, p.Price)));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

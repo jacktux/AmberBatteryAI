@@ -163,8 +163,8 @@ public interface IAmberAdapter
     Task<PriceSeries> ReadAsync(string entityId, CancellationToken ct);
 }
 
-public sealed class AmberAdapter(HttpClient http) : IAmberAdapter
+public sealed class AmberAdapter(IHomeAssistantClient ha) : IAmberAdapter
 {
     public async Task<PriceSeries> ReadAsync(string entityId, CancellationToken ct) =>
-        PriceSeries.Parse(await http.GetFromJsonAsync<JsonElement>($"api/states/{entityId}", ct));
+        PriceSeries.Parse(await ha.GetStateJsonAsync(entityId, ct));
 }

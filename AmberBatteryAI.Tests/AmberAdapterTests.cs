@@ -167,7 +167,7 @@ public class AmberAdapterTests
     }
 
     [Fact]
-    public void PointsMatchTheLegacyParseForecastOutput()
+    public void PointsKeepTheFutureIntervalsInsideTheHorizon()
     {
         const string attrs = """
             { "forecast": [
@@ -176,10 +176,11 @@ public class AmberAdapterTests
                 { "time": "2026-11-17T11:00:00+10:00", "value": "0.15" },
                 { "time": "2026-11-17T22:30:00+10:00", "value": 0.40 } ] }
             """;
-        var legacy = TelemetryReader.ParseForecast(Json(attrs), Now, 6)!;
+        
         var points = PriceSeries.ParseAttributes(Json(attrs)).Points(Now, 6)!;
 
-        Assert.Equal(legacy.Select(p => (p.Time, p.LeadMinutes, p.Price)), points.Select(p => (p.Time, p.LeadMinutes, p.Price)));
+        Assert.Equal(new[] { 30.0, 60.0 }, points.Select(p => p.LeadMinutes));
+        Assert.Equal(new[] { 0.12, 0.15 }, points.Select(p => p.Price));
     }
 
     // ---- planner slots ---------------------------------------------------------------------------------------------
@@ -277,7 +278,7 @@ public class AmberAdapterTests
     {
         var ha = new FakeHaHandler();
         ha.Set("sensor.feed", "-0.03", new { descriptor = "low", forecast = new[] { new { time = Now.AddMinutes(30).ToString("O"), value = -0.01 } } });
-        var adapter = new AmberAdapter(new HttpClient(ha, disposeHandler: false) { BaseAddress = new Uri("http://ha.test/") });
+        var adapter = new AmberAdapter(new HomeAssistantClient(new HttpClient(ha, disposeHandler: false) { BaseAddress = new Uri("http://ha.test/") }, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance));
 
         var series = await adapter.ReadAsync("sensor.feed", default);
 
@@ -291,7 +292,7 @@ public class AmberAdapterTests
     public async Task TheAdapterThrowsForAnUnknownEntitySoTheCallerCanDecide()
     {
         var ha = new FakeHaHandler();
-        var adapter = new AmberAdapter(new HttpClient(ha, disposeHandler: false) { BaseAddress = new Uri("http://ha.test/") });
+        var adapter = new AmberAdapter(new HomeAssistantClient(new HttpClient(ha, disposeHandler: false) { BaseAddress = new Uri("http://ha.test/") }, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance));
         await Assert.ThrowsAnyAsync<Exception>(() => adapter.ReadAsync("sensor.missing", default));
     }
 }

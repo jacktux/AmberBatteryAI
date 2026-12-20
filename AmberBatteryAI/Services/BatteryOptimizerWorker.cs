@@ -274,7 +274,7 @@ public class BatteryOptimizerWorker(
         if (await IsMasterSwitchOffAsync(haClient, masterSwitchEntity, ct))
         {
             logger.LogInformation("Skipping optimization: {Entity} is off.", masterSwitchEntity);
-            await evGrab.RestoreAsync(haClient, ct);
+            await evGrab.RestoreAsync(ha, ct);
             history.Append(entry with { Outcome = DecisionOutcome.Skipped, Note = $"{masterSwitchEntity} is off; optimizer idle, settings left unchanged." });
             return;
         }
@@ -302,7 +302,7 @@ public class BatteryOptimizerWorker(
         var hotWaterTemp = await ha.GetStateWithUnitAsync(hotWaterTankEntity, ct);
         var gridStatus = await ha.GetStateAsync(gridStatusEntity, ct);
         state.SetGridStatus(gridStatus);
-        var telemetrySample = await telemetry.ReadSampleAsync(haClient, ct);
+        var telemetrySample = await telemetry.ReadSampleAsync(ha, ct);
 
         if (!string.Equals(gridStatus.Trim(), "On grid", StringComparison.OrdinalIgnoreCase))
         {
@@ -327,14 +327,14 @@ public class BatteryOptimizerWorker(
             return;
         }
 
-        IAmberAdapter amber = new AmberAdapter(haClient);
+        IAmberAdapter amber = new AmberAdapter(ha);
         var generalSeries = await amber.ReadAsync(generalEntity, ct);
         var feedInSeries = await amber.ReadAsync(feedInEntity, ct);
         var generalSummary = generalSeries.Compact(clock.GetUtcNow(), forecastHours);
         var feedInSummary = feedInSeries.Compact(clock.GetUtcNow(), forecastHours);
         var weatherSummary = await GetCompactWeatherAsync(haClient, weatherEntity, forecastHours, logger, ct);
 
-        var solcast = await new SolcastAdapter(haClient).ReadAsync(solarEntity, remainingSolarEntity, Entities.SolarForecastTomorrowEntity, ct);
+        var solcast = await new SolcastAdapter(ha).ReadAsync(solarEntity, remainingSolarEntity, Entities.SolarForecastTomorrowEntity, ct);
         if ((solcast.TodayError ?? solcast.RemainingError) is { } solcastError)
             logger.LogWarning(solcastError, "Failed to fetch Solcast forecast for {ForecastEntity} / {RemainingEntity}", solarEntity, remainingSolarEntity);
         string solarSummary = solcast.Compact(clock.GetUtcNow(), forecastHours);
@@ -394,7 +394,7 @@ public class BatteryOptimizerWorker(
         var tomorrowOutlook = TomorrowOutlook.Build(LocalNow, solarSlots, tomorrowFeedIn, tomorrowImport, DaytimeLoadKw, batteryCapacityKwh, conservePercent, solarConfidence);
         solarSummary += " | " + tomorrowOutlook.Text;
 
-        var car = await evGrab.ReadStatusAsync(haClient, ct);
+        var car = await evGrab.ReadStatusAsync(ha, ct);
         var solarDelivery = config.GetValue("Optimizer:HotWaterSolarScaling", true)
             ? SolarDelivery.Compute(telemetryHistory.Read(1), solarSlots, LocalNow)
             : new SolarDelivery.Result(1, 0, 0, false);
@@ -547,7 +547,7 @@ public class BatteryOptimizerWorker(
         _pending = entry = entry with
         {
             Telemetry = telemetrySample,
-            FeedInForecast = await telemetry.ReadFeedInForecastAsync(haClient, forecastHours, ct),
+            FeedInForecast = await telemetry.ReadFeedInForecastAsync(ha, forecastHours, ct),
             Inputs = new DecisionInputs
             {
                 Soc = soc,
@@ -903,11 +903,11 @@ public class BatteryOptimizerWorker(
         }
 
         // Read back what Home Assistant actually holds now (helpers can clamp or reject a written value).
-        _pending = entry = entry with { ActiveSetpoints = await telemetry.ReadSetpointsAsync(haClient, ct) };
+        _pending = entry = entry with { ActiveSetpoints = await telemetry.ReadSetpointsAsync(ha, ct) };
 
         // Car solar-grab threshold (optional): the user's value stays the base. Failures never affect the run.
         var evResult = await evGrab.ApplyAsync(
-            haClient,
+                    ha,
             lookAheadHold || (string.Equals(decision.Mode?.Trim(), "DISCHARGE", StringComparison.OrdinalIgnoreCase)
                 && telemetrySample.FeedInPrice >= config.GetValue("Ev:HoldFeedInPrice", 0.15)),
             telemetrySample.FeedInPrice ?? 1,
@@ -929,7 +929,7 @@ public class BatteryOptimizerWorker(
         // Built before the run is reported as done so the page refreshes with the new estimate.
         if (floorParsed)
         {
-            await projection.UpdateAsync(haClient, new ProjectionContext
+            await projection.UpdateAsync(ha, new ProjectionContext
             {
                 CapacityKwh = batteryCapacityKwh,
                 SocPercent = socNow,
