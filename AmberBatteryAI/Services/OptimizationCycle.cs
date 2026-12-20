@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -38,22 +37,7 @@ public class OptimizationCycle(
         }
     }
 
-    private async Task<bool> IsMasterSwitchOffAsync(HttpClient client, string entityId, CancellationToken ct)
-    {
-        try
-        {
-            return string.Equals((await new HomeAssistantClient(client, logger).GetStateAsync(entityId, ct)).Trim(), "off", StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Could not read master switch {Entity}; treating it as on.", entityId);
-            return false;
-        }
-    }
-
-    private const double DefaultExportPriceHysteresis = 0.02;
-
-    // "1.2 kW" or "850 W" as watts; null when unavailable.
+    // "1.2 kW"
     private static double? ParseWatts(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
@@ -81,7 +65,7 @@ public class OptimizationCycle(
     private async Task RunCoreAsync(CycleContext ctx, DecisionLogEntry entry, CancellationToken ct)
     {
         var haClient = HomeAssistantHttp.CreateClient(httpClientFactory, config);
-            IHomeAssistantClient ha = new HomeAssistantClient(haClient, logger);
+        IHomeAssistantClient ha
 
         // Master switch: when the helper is off nothing is read, decided or written. A missing helper counts as on.
         string masterSwitchEntity = Entities.MasterSwitchEntity;
@@ -262,7 +246,8 @@ public class OptimizationCycle(
         var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) =
             (cycle.Export.FloorKwh, cycle.Export.SurplusKwh, cycle.Export.BestWindow, cycle.Export.SuggestedPrice, cycle.Export.SuggestedPowerLimit, cycle.Export.Hold, cycle.Export.Envelope);
         double refillReserveKwh = reservePlan.TotalKwh;
-        string keepNote = reservePlan.Note;        string exportPriceHysteresisText = F(exportPriceHysteresis);
+        string keepNote = reservePlan.Note;
+        string exportPriceHysteresisText
         string effectiveSellFloorText = double.TryParse(suggestedExportPrice, NumberStyles.Float, CultureInfo.InvariantCulture, out double sugForFloor)
             ? ExportPricePlanner.EffectiveSellFloor(sugForFloor, exportPriceHysteresis).ToString("0.000", CultureInfo.InvariantCulture)
             : "unknown";
@@ -357,7 +342,8 @@ public class OptimizationCycle(
             MiddayText = middayStatus.Enabled ? middayStatus.Text : null, PeakText = peakText,
             Authority = authority, AiContext = authority == AiAuthority.Off ? "" : BuildAiContext(),
             GridBuy = gridBuyEnabled ? new GridBuyPrompt(cheapImportPrice, stretchImportPrice, gridBuyPlan.Buy, gridBuyPlan.Reason) : null
-        });        ctx.Entry = entry = entry with { Prompt = prompt };
+        });
+        ctx.Entry = entry = entry with { Prompt = prompt };
 
         var decision = await ai.GetDecisionAsync(prompt, ct);
         if (decision is null)
@@ -625,8 +611,7 @@ public class OptimizationCycle(
 
     // Conservative daytime assumptions: solar haircut for forecast error, and a daytime house load that
     // excludes the hot water element (measured 0.9-1.2 kW), which is reserved separately.
-    private const double DefaultSolarConfidence = PlannerSettings.DefaultSolarConfidence;
-    private const double DaytimeLoadKw = PlannerSettings.DefaultDaytimeLoadKw;
+    private const double DaytimeLoadKw
 
     private static string? NormalizeHotWaterOption(string? value) => value?.Trim().ToUpperInvariant() switch
     {

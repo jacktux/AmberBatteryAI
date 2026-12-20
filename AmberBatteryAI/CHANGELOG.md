@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
 ### Changed
-- The EV solar-grab threshold now never goes below the active conserve floor (EffectiveHardFloorPercent(conserve)). Before, the worker passed the conserve value but the planner clamped only to the absolute 10% hard floor, so the clamp and the other planners could disagree. The day projection now takes its floor from the same FloorPlanner as the optimizer.
+- Internal rewrite of the optimizer into pure planners (Domain), adapters (Infrastructure) and a thin `OptimizationCycle` + `BatteryOptimizerWorker` (Application); see `docs/ARCHITECTURE.md`. Decisions, the decision log and the AI prompt are unchanged, guarded by golden, invariant and prompt-snapshot tests.
+- The output helpers (`input_number.export_price`, `export_stop_soc`, `export_power_limit`, `import_price`, `import_stop_soc`, `import_power_limit`) can now be remapped with `HomeAssistant:*Entity` settings; defaults are unchanged and deployed automations follow them.
+- Decision publishing to `sensor.battery_ai_decision` is a separate sink; its 15 s timeout still never fails a run, and a failed run logs the inputs read so far.
+
+### Fixed
+- The EV solar-grab threshold
 - The optimizer cycle now gathers its inputs into a typed snapshot (Snapshot, SnapshotInputs, PlannerSettings, LoadModel) before it decides. Behaviour is unchanged, except that the battery SOC is now always parsed with the invariant culture; two places used the current culture, which could misread a decimal SOC on a host with a comma decimal separator.
 
 
