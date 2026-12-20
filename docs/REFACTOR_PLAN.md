@@ -165,9 +165,9 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 - [x] 2.2 Resolve `LoadModel` (F7) and `PlannerSettings` (F3) once.
 
 ### Phase 3 — Pure planners
-- [ ] 3.1 `SolarBudget` replacing all `NetSolarKwhUntil18` calls (F2); tests for each caller’s scaling.
+- [x] 3.1 `SolarBudget` replacing all `NetSolarKwhUntil18` calls (F2); tests for each caller’s scaling.
 - [x] 3.2 `FloorPlanner` (F1, F4, F5) + `ReservePlanner` (F6); unify hard-floor usage; decide EV-grab floor (F4) explicitly.
-- [ ] 3.3 `ExportPlan` from `ExportPricePlanner` with slot pipeline (E2, E3), hold chain (E4), lever envelope (E5), stop SOC computed once (F8).
+- [x] 3.3 `ExportPlan` from `ExportPricePlanner` with slot pipeline (E2, E3), hold chain (E4), lever envelope (E5), stop SOC computed once (F8).
 - [ ] 3.4 `GridBuyArbiter` (G1, G3) with `ForcePlan.TargetReached` (G2, removes string match).
 - [ ] 3.5 `HotWaterPlanner` pure inputs (H1, H2).
 - [ ] 3.6 `CyclePlanner.Plan` aggregating the above ? `CyclePlan`.
