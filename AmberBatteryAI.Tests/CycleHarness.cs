@@ -194,7 +194,8 @@ internal static class CycleHarness
             var evGrab = new EvGrabService(storage, config, NullLogger<EvGrabService>.Instance);
 
             var worker = new BatteryOptimizerWorker(factory, config, state, history, reader, telemetryHistory, projection, evGrab,
-                NullLogger<BatteryOptimizerWorker>.Instance, new FixedClock(now));
+                NullLogger<BatteryOptimizerWorker>.Instance, new FixedClock(now),
+                new OpenAiCompatibleClient(factory, config, NullLogger<OpenAiCompatibleClient>.Instance, TimeProvider.System));
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await worker.StartAsync(cts.Token);

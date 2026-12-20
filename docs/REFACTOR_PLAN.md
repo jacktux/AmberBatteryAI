@@ -157,7 +157,7 @@ Each step: one PR-sized commit, `dotnet build` + `dotnet test AmberBatteryAI.Tes
 - [x] 1.2 `IHomeAssistantClient` (`GetStateAsync`, `CallServiceAsync`) + typed readers; move `GetEntityStateAsync`, `ReadHelperNumberAsync`, `SetInputNumberAsync`, `SetInputSelectAsync` behind it. Keep tolerance rules identical (T2).
 - [x] 1.3 `AmberAdapter` returning `PriceSeries` once per channel; reuse for compact summaries, tomorrow forecast, look-ahead, spike check (T5). Golden test must stay equal.
 - [x] 1.4 `SolcastAdapter` (today + tomorrow slots, remaining kWh, summary).
-- [ ] 1.5 `OpenAiCompatibleClient` + `IAiAdvisor`; move retry logic (A6) with tests on status codes.
+- [x] 1.5 `OpenAiCompatibleClient` + `IAiAdvisor`; move retry logic (A6) with tests on status codes.
 - [ ] 1.6 Migrate `PriceWatcher`, `ProjectionStore`, `EvGrab`, `TelemetryReader` to `IHomeAssistantClient`.
 
 ### Phase 2 — Typed snapshot

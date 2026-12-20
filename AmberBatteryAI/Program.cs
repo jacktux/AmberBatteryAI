@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorPages();
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IAiAdvisor, OpenAiCompatibleClient>();
 builder.Services.AddSingleton<PromptStorageService>();
 builder.Services.AddSingleton<DecisionHistoryService>();
 builder.Services.AddSingleton<TelemetryReader>();

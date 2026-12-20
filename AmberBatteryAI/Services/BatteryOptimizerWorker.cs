@@ -16,12 +16,13 @@ public class BatteryOptimizerWorker(
     DayProjectionService projection,
     EvGrabService evGrab,
     ILogger<BatteryOptimizerWorker> logger,
-    TimeProvider clock) : BackgroundService
+    TimeProvider clock,
+    IAiAdvisor ai) : BackgroundService
 {
     private EntityMap Entities => EntityMap.From(config);
     private DateTime LocalNow => DateTime.SpecifyKind(clock.GetLocalNow().DateTime, DateTimeKind.Local);
 
-    private const string DefaultAiModel = "gemini-3.5-flash-lite";
+    private const string DefaultAiModel = OpenAiCompatibleClient.DefaultModel;
 
     // The run in progress, kept so a failure part-way through can still be logged with its context.
     private DecisionLogEntry? _pending;
@@ -621,7 +622,7 @@ public class BatteryOptimizerWorker(
             prompt += $"\n\nGRID BUYING (automatic; the system sets the import values itself when it buys): cheap price ${F(cheapImportPrice)}, stretch price ${F(stretchImportPrice)}. Now: {(gridBuyPlan.Buy ? "BUY - " : "no buying - ")}{gridBuyPlan.Reason}.";
         _pending = entry = entry with { Prompt = prompt };
 
-        var decision = await GetAiDecisionAsync(prompt, ct);
+        var decision = await ai.GetDecisionAsync(prompt, ct);
         if (decision is null)
         {
             await RecordDecisionAsync(entry with
@@ -1472,93 +1473,4 @@ public class BatteryOptimizerWorker(
         return result;
     }
 
-    // Short waits so a busy free-tier model (HTTP 503) is retried without delaying the cycle for long.
-    private static readonly TimeSpan[] AiRetryDelays = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30) };
-
-    private static bool IsTemporaryAiFailure(System.Net.HttpStatusCode status) =>
-        status is System.Net.HttpStatusCode.TooManyRequests
-            or System.Net.HttpStatusCode.InternalServerError
-            or System.Net.HttpStatusCode.BadGateway
-            or System.Net.HttpStatusCode.ServiceUnavailable
-            or System.Net.HttpStatusCode.GatewayTimeout;
-
-    private async Task<OptimizerDecision?> GetAiDecisionAsync(string prompt, CancellationToken ct)
-    {
-        var client = httpClientFactory.CreateClient();
-        client.Timeout = TimeSpan.FromMinutes(2);
-
-        string endpoint = config["AiProvider:Endpoint"] ?? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-        string apiKey = config["AiProvider:ApiKey"] ?? throw new InvalidOperationException("AiProvider:ApiKey is missing.");
-        string model = config["AiProvider:Model"] ?? DefaultAiModel;
-
-        if (!string.IsNullOrWhiteSpace(apiKey) && apiKey != "none")
-        {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        }
-
-        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        var requestBody = new
-        {
-            model,
-            messages = new[]
-            {
-                new { role = "user", content = prompt }
-            },
-            response_format = new
-            {
-                type = "json_object"
-            }
-        };
-
-        HttpResponseMessage response;
-        string rawBody;
-        for (int attempt = 1; ; attempt++)
-        {
-            response = await client.PostAsJsonAsync(endpoint, requestBody, ct);
-            rawBody = await response.Content.ReadAsStringAsync(ct);
-
-            if (response.IsSuccessStatusCode || attempt >= AiRetryDelays.Length + 1 || !IsTemporaryAiFailure(response.StatusCode))
-                break;
-
-            TimeSpan delay = AiRetryDelays[attempt - 1];
-            logger.LogWarning("AI provider returned HTTP {Status}; retrying in {Seconds}s (attempt {Attempt} of {Max}).",
-                (int)response.StatusCode, delay.TotalSeconds, attempt + 1, AiRetryDelays.Length + 1);
-            await Task.Delay(delay, ct);
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException($"AI Provider returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}): {rawBody}");
-        }
-
-        JsonElement result;
-        try
-        {
-            result = JsonSerializer.Deserialize<JsonElement>(rawBody);
-        }
-        catch (JsonException ex)
-        {
-            throw new JsonException($"Expected JSON from {endpoint}, but received non-JSON body: '{rawBody}'", ex);
-        }
-
-        if (!result.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0)
-        {
-            throw new InvalidOperationException($"Unexpected response structure from AI provider: {rawBody}");
-        }
-
-        string content = choices[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString()!;
-
-        try
-        {
-            return JsonSerializer.Deserialize<OptimizerDecision>(content);
-        }
-        catch (JsonException ex)
-        {
-            throw new JsonException($"Could not parse the AI response as a decision: '{content}'", ex);
-        }
-    }
 }
