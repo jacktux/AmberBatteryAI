@@ -6,7 +6,7 @@ namespace AmberBatteryAI.Services;
 /// Decides when the hot water tank may be heated to the FULL target (80 C). FULL is only allowed when solar can pay
 /// for the extra heating without putting the 18:00 battery requirement (enough to reach 30% at 06:00 next day) at risk. Otherwise the tank stays on MINIMAL (60 C).
 /// </summary>
-public static class HotWaterPlanner
+public static partial class HotWaterPlanner
 {
     public const double FullTempC = 80;
     public const double MinimalTempC = 60;

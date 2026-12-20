@@ -226,40 +226,6 @@ public class BatteryOptimizerWorker(
 
     private static string F(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private HotWaterPlanner.FullAssessment AssessFullHotWater(
-        string soc,
-        string hotWaterTemp,
-        string importPriceState,
-        double capacityKwh,
-        double remainingSolarKwh,
-        double avgLoadKw,
-        double conservePercent,
-        HotWaterPlanner.CarDraw? car = null,
-        double solarRatio = 1.0,
-        bool alreadyFull = false)
-    {
-        static double? ParseFinite(string text) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
-
-        double hour = LocalNow.TimeOfDay.TotalHours;
-        double netSolarKwh = SolarBudget.At(remainingSolarKwh, avgLoadKw, DaytimeLoadKw, hour, config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence)).Scaled(solarRatio).NetKwh;
-        double kwhPerDegC = config.GetValue("Optimizer:HotWaterKwhPerDegC", 0.12);
-
-        return HotWaterPlanner.AssessFull(
-            ParseFinite(hotWaterTemp.Split(' ')[0]),
-            ParseFinite(soc),
-            capacityKwh,
-            netSolarKwh,
-            SocPlanner.RequiredKwhAt18(capacityKwh, avgLoadKw, conservePercent),
-            kwhPerDegC,
-            hour,
-            ParseFinite(importPriceState),
-            car,
-            Math.Clamp(config.GetValue("Optimizer:HotWaterFullMinSoc", 35.0), 0, 100),
-            Math.Max(0, config.GetValue("Optimizer:HotWaterFullMarginKwh", 3.0)),
-            alreadyFull);
-    }
-
     private async Task RunOptimizationCycleAsync(CancellationToken ct)
     {
         var (trigger, triggerReason) = state.ConsumeTrigger();
@@ -383,11 +349,12 @@ public class BatteryOptimizerWorker(
             ? SolarDelivery.Compute(telemetryHistory.Read(1), solarSlots, LocalNow)
             : new SolarDelivery.Result(1, 0, 0, false);
         bool hotWaterIsFull = inputs.HotWaterIsFull;
-        var hotWaterFull = AssessFullHotWater(soc, hotWaterTemp, currentImportState, batteryCapacityKwh, remainingSolarKwh, avgLoadKw, conservePercent,
+        var hotWaterFull = HotWaterPlanner.Assess(new HotWaterInput(
+            HotWaterInput.ParseTank(hotWaterTemp), HotWaterInput.ParseFinite(soc), batteryCapacityKwh, remainingSolarKwh, avgLoadKw, conservePercent, LocalNow.TimeOfDay.TotalHours,
+            HotWaterInput.ParseFinite(currentImportState),
             config.GetValue("Ev:HotWaterGuard", true) ? new HotWaterPlanner.CarDraw((telemetrySample.EvPowerW ?? 0) / 1000.0, car.NeedKwh, car.Plugged, car.Priority, config.GetValue("Ev:AssumedChargeKw", 3.7)) : null,
-            solarDelivery.Ratio, hotWaterIsFull);
-        if (solarDelivery.Applied) hotWaterFull = hotWaterFull with { Detail = $"{hotWaterFull.Detail}; {solarDelivery.Text}" };
-
+            solarDelivery, hotWaterIsFull, config.GetValue("Optimizer:SolarConfidence", DefaultSolarConfidence), DaytimeLoadKw,
+            config.GetValue("Optimizer:HotWaterKwhPerDegC", 0.12), config.GetValue("Optimizer:HotWaterFullMinSoc", 35.0), config.GetValue("Optimizer:HotWaterFullMarginKwh", 3.0)));
         double maxExportWatts = config.GetValue("Optimizer:MaxExportPowerW", ExportPricePlanner.DefaultMaxExportWatts);
         double exportPowerKw = maxExportWatts / 1000.0;
 
@@ -447,76 +414,35 @@ public class BatteryOptimizerWorker(
 
         bool lookAheadBuy = config.GetValue("Optimizer:LookAheadBuyEnabled", false);
         double maxImportPriceOpt = config.GetValue("Optimizer:MaxImportPrice", 0.25);
-        var gridBuyPlan = GridBuyPlan.No("not evaluated");
-        if (floorParsed && importMinStopSoc is not null)
-        {
-            double hoursTo18 = Math.Max(0, 18 - LocalNow.TimeOfDay.TotalHours);
-            gridBuyPlan = GridBuyPlanner.Plan(new GridBuyInput(
-                double.TryParse(currentImportState, NumberStyles.Float, CultureInfo.InvariantCulture, out double buyNowForPlan) ? buyNowForPlan : null,
-                socNow, batteryCapacityKwh, floorKwhValue,
-                solarBudget.NetKwh,
-                conservePercent, cheapImportPrice, lookAheadBuy ? 0 : stretchImportPrice,
-                config.GetValue("Optimizer:MaxImportPrice", 0.25), config.GetValue("Optimizer:MaxImportStopSoc", 100.0),
-                car.NeedKwh, car.Priority));
-
-            // Look-ahead: buy only the energy that tonight and tomorrow night need, in the cheapest slots (the cheap price still buys as before).
-            if (lookAheadBuy)
-            {
-                double netSolarNow = solarBudget.NetKwh;
-                var look = LookAheadBuyPlanner.Plan(new LookAheadBuyInput(
-                    LocalNow, socNow, batteryCapacityKwh, floorKwhValue, conservePercent, avgLoadKw, DaytimeLoadKw, morningLoadKw, solarConfidence, morningSolarStartHour,
-                    solarSlots, tomorrowImport,
-                    double.TryParse(currentImportState, NumberStyles.Float, CultureInfo.InvariantCulture, out double buyNowLook) ? buyNowLook : null,
-                    stretchImportPrice, maxImportPriceOpt, config.GetValue("Optimizer:MaxImportStopSoc", 100.0),
-                    config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0) / 1000.0, config.GetValue("Optimizer:LookAheadBuyTolerance", 0.01),
-                    LookAheadBuyPlanner.CarShareKwh(car.NeedKwh, car.Priority, telemetrySample.EvPowerW, netSolarNow, socNow / 100 * batteryCapacityKwh, floorKwhValue)));
-                if (!gridBuyPlan.Buy) gridBuyPlan = look.Plan;
-                state.SetNextBuyWindow(look.NextWindowStart is DateTime ws ? new DateTimeOffset(ws, TimeZoneInfo.Local.GetUtcOffset(ws)) : null);
-            }
-            else state.SetNextBuyWindow(null);
-        }
-        // Peak resell: before the premium sell window, top up in the cheapest slots when solar will not fill the battery and the peak price pays.
-        string peakReason = "";
-        if (floorParsed && peak is not null && peakSettings.ResellEnabled)
-        {
-            var resell = PeakPrep.PlanResell(peakSettings, peak, new PeakPrep.ResellInput(
-                LocalNow, socNow, batteryCapacityKwh, config.GetValue("Optimizer:MaxImportStopSoc", 100.0), maxImportPriceOpt,
-                solarSlots, solarConfidence, DaytimeLoadKw, tomorrowImport,
-                double.TryParse(currentImportState, NumberStyles.Float, CultureInfo.InvariantCulture, out double buyNowResell) ? buyNowResell : null,
-                config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0) / 1000.0, config.GetValue("Optimizer:LookAheadBuyTolerance", 0.01)));
-            peakReason = resell.Plan.Reason;
-            if (!gridBuyPlan.Buy && resell.Plan.Buy) gridBuyPlan = resell.Plan;
-            if (resell.NextWindowStart is DateTime rw)
-            {
-                var rwo = new DateTimeOffset(rw, TimeZoneInfo.Local.GetUtcOffset(rw));
-                if (state.NextBuyWindow is not DateTimeOffset cur || rwo < cur) state.SetNextBuyWindow(rwo);
-            }
-        }
-        string peakText = peakSettings.Enabled ? PeakPrep.StatusText(peakSettings, peak, LocalNow) + (peakReason.Length > 0 ? " | " + peakReason : "") : "";
-
-        // Force grid charge: a switch and a target SOC, both helpers. It beats the cheap and stretch rules and the floor.
+        double? buyNowPrice = SnapshotSource.ParseInvariant(currentImportState);
+        double maxImportStopOpt = config.GetValue("Optimizer:MaxImportStopSoc", 100.0);
+        double gridBuyPowerKw = config.GetValue("Optimizer:GridBuyPowerWatts", 5000.0) / 1000.0;
+        double lookTolerance = config.GetValue("Optimizer:LookAheadBuyTolerance", 0.01);
         string forceEntity = Entities.ForceChargeEntity;
         bool forceOn = inputs.Helpers.ForceOn;
-        double forceTarget = inputs.Helpers.ForceTarget;
-        bool forceBuying = false;
-        if (forceOn)
+        var gridDecision = GridBuyArbiter.Decide(new GridBuyArbiterInput(
+            floorParsed, importMinStopSoc is not null,
+            new GridBuyInput(buyNowPrice, socNow, batteryCapacityKwh, floorKwhValue, solarBudget.NetKwh, conservePercent, cheapImportPrice, lookAheadBuy ? 0 : stretchImportPrice,
+                maxImportPriceOpt, maxImportStopOpt, car.NeedKwh, car.Priority),
+            lookAheadBuy,
+            new LookAheadBuyInput(LocalNow, socNow, batteryCapacityKwh, floorKwhValue, conservePercent, avgLoadKw, DaytimeLoadKw, morningLoadKw, solarConfidence, morningSolarStartHour,
+                solarSlots, tomorrowImport, buyNowPrice, stretchImportPrice, maxImportPriceOpt, maxImportStopOpt, gridBuyPowerKw, lookTolerance,
+                LookAheadBuyPlanner.CarShareKwh(car.NeedKwh, car.Priority, telemetrySample.EvPowerW, solarBudget.NetKwh, socNow / 100 * batteryCapacityKwh, floorKwhValue)),
+            peakSettings, peak,
+            new PeakPrep.ResellInput(LocalNow, socNow, batteryCapacityKwh, maxImportStopOpt, maxImportPriceOpt, solarSlots, solarConfidence, DaytimeLoadKw, tomorrowImport, buyNowPrice, gridBuyPowerKw, lookTolerance),
+            forceOn, socNow, inputs.Helpers.ForceTarget, maxImportStopOpt, buyNowPrice, maxImportPriceOpt, state.NextBuyWindow, TimeZoneInfo.Local));
+        var gridBuyPlan = gridDecision.Plan;
+        bool forceBuying = gridDecision.ForceBuying;
+        if (gridDecision.NextWindowChanged) state.SetNextBuyWindow(gridDecision.NextWindow);
+        string peakReason = gridDecision.PeakReason;
+        string peakText = peakSettings.Enabled ? PeakPrep.StatusText(peakSettings, peak, LocalNow) + (peakReason.Length > 0 ? " | " + peakReason : "") : "";
+
+        if (gridDecision.TurnOffForceSwitch)
         {
-            var forcePlan = GridBuyPlanner.Force(socNow, forceTarget, config.GetValue("Optimizer:MaxImportStopSoc", 100.0),
-                double.TryParse(currentImportState, NumberStyles.Float, CultureInfo.InvariantCulture, out double buyNowForForce) ? buyNowForForce : null,
-                config.GetValue("Optimizer:MaxImportPrice", 0.25));
-            if (forcePlan.Buy) { gridBuyPlan = forcePlan; forceBuying = true; }
-            else
-            {
-                gridBuyPlan = gridBuyPlan.Buy ? gridBuyPlan : forcePlan;
-                if (forcePlan.Reason.Contains("already at"))
-                {
-                    // The target is reached: turn the switch off so a later dip does not charge again unasked.
-                    try { await ha.CallServiceAsync("input_boolean", "turn_off", new { entity_id = forceEntity }, ct); }
-                    catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogWarning(ex, "Could not turn {Entity} off.", forceEntity); }
-                }
-            }
-        }
-        bool gridBuyEnabled = cheapImportPrice > 0 || stretchImportPrice > 0 || forceOn || lookAheadBuy || (peakSettings.Usable && peakSettings.ResellEnabled);
+            // The target is reached: turn the switch off so a later dip does not charge again unasked.
+            try { await ha.CallServiceAsync("input_boolean", "turn_off", new { entity_id = forceEntity }, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogWarning(ex, "Could not turn {Entity} off.", forceEntity); }
+        }        bool gridBuyEnabled = cheapImportPrice > 0 || stretchImportPrice > 0 || forceOn || lookAheadBuy || (peakSettings.Usable && peakSettings.ResellEnabled);
 
         // max_import_price caps every purchase price; say so when it is lower than a price the user set.
         var cappedPrices = new List<string>();

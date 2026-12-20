@@ -46,6 +46,13 @@ public static class GridBuyPlanner
     /// The user's "force grid charge" switch: charge to the target SOC at any buy price up to the maximum import price,
     /// whatever the floor, solar or car say. <see cref="GridBuyPlan.Buy"/> is false with a reason when there is nothing to do.
     /// </summary>
+    /// <summary>The force plan with an explicit flag for "the target is already reached" (G2), so callers do not match the reason text.</summary>
+    public static ForcePlan ForceCharge(double socPercent, double targetSocPercent, double maxImportStopSoc, double? buyNow, double maxImportPrice)
+    {
+        double target = Math.Round(Math.Clamp(Math.Min(targetSocPercent, Math.Clamp(maxImportStopSoc, 0, 100)), 0, 100), 0);
+        return new ForcePlan(Force(socPercent, targetSocPercent, maxImportStopSoc, buyNow, maxImportPrice), socPercent >= target - MinRoomPoints);
+    }
+
     public static GridBuyPlan Force(double socPercent, double targetSocPercent, double maxImportStopSoc, double? buyNow, double maxImportPrice)
     {
         double target = Math.Round(Math.Clamp(Math.Min(targetSocPercent, Math.Clamp(maxImportStopSoc, 0, 100)), 0, 100), 0);
