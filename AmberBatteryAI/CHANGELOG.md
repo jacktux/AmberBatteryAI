@@ -1,6 +1,11 @@
 # Changelog
 # Changelog
 
+## 2.0.3
+
+### Changed
+- Removed the "Current base: N% SOC." suffix from the `[System] Applied` note; the AI now quotes the base itself.
+
 ## 2.0.2
 
 ### Fixed
@@ -9,7 +14,7 @@
 ## 2.0.1
 
 ### Changed
-- The AI prompt now calls the dynamic floor the "base" (`base_kWh`) and the energy budget shows this run's base SOC instead of a fixed floor percentage; the `[System] Applied` note ends with "Current base: N% SOC.".
+- The AI prompt now calls the dynamic floor the "base" (`base_kWh`) and the energy budget shows this run's base SOC instead of a fixed floor percentage.
 
 ## 2.0.0
 

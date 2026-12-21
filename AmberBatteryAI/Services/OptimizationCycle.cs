@@ -409,7 +409,7 @@ public class OptimizationCycle(
 
         // The model's reasoning can describe a plan the system did not apply (for example "discharge now" while the
         // look-ahead is holding), so state what is actually in force. The logged ai_response keeps the original text.
-        decision = decision with { Reasoning = AppliedNote.Append(decision.Reasoning, decision.Mode, safeExportPrice, exportStartSoc, socNow, currentFeedInState, lookAheadHold, floorParsed ? baseSoc : null) };
+        decision = decision with { Reasoning = AppliedNote.Append(decision.Reasoning, decision.Mode, safeExportPrice, exportStartSoc, socNow, currentFeedInState, lookAheadHold) };
 
         ctx.Entry = entry = entry with
         {

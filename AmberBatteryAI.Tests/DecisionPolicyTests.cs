@@ -146,7 +146,6 @@ public class DecisionFormatterTests
 
     [Fact] public void AppliedNote_EmptyReasoningIsJustTheNote()
     {
-        Assert.EndsWith("Current base: 37.4% SOC.", AppliedNote.Append(null, "X", 0.3, 40, 60, "bad", false, 37.43));
         Assert.StartsWith("Applied: X.", AppliedNote.Append(null, "X", 0.3, 40, 60, "bad", false));
         Assert.StartsWith("Applied: X.", AppliedNote.Append("  ", "X", 0.3, 40, 60, "bad", false));
     }
