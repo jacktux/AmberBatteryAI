@@ -46,7 +46,7 @@ public sealed record PromptModel
 public static class PromptRenderer
 {
     public const string LeverInstructions = """
-        LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the floor, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
+        LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the base, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
         "levers": {
           "strategy": "HOLD" | "SELL_NOW",
           "forecast_trust": number between 0.7 and 1.0,
@@ -221,7 +221,7 @@ public static class PromptRenderer
 
                 2. PRE-SOLAR MORNING ARBITRAGE
 
-                If it is morning and the Solcast hourly forecast shows enough useful solar to recharge the battery to the energy required at 18:00 (see floor_kWh) before 18:00:
+                If it is morning and the Solcast hourly forecast shows enough useful solar to recharge the battery to the energy required at 18:00 (see base_kWh) before 18:00:
 
                 - The battery may discharge during the morning peak window of approximately 06:30-09:30.
                 - Preserve enough energy to serve the household until solar generation becomes useful.
@@ -244,7 +244,7 @@ public static class PromptRenderer
 
                 - Prefer free solar over grid charging.
                 - Before 13:00, DO NOT set import_price above $0.00/kWh if remaining Solcast solar (minus house load) exceeds the kWh needed to reach 100% SOC. Only trigger positive grid charging after 13:00 if solar underperforms due to clouds/storms and SOC is falling behind track for the evening peak.
-                - If Solcast shows abundant solar that will easily fill the battery above the evening requirement before 18:00, excess battery capacity above floor_kWh may be exported during good daytime feed-in prices.
+                - If Solcast shows abundant solar that will easily fill the battery above the evening requirement before 18:00, excess battery capacity above base_kWh may be exported during good daytime feed-in prices.
                 - If feed-in prices are negative or close to zero, avoid exporting battery energy unless required to prevent solar curtailment.
                 - Only import from the grid when the import price is below $0.00/kWh, or after 13:00 when profitable charging is clearly supported by the forecast and solar is insufficient.
                 - Do not fill the battery from the grid if sufficient solar is expected to charge it before 18:00.
@@ -252,11 +252,11 @@ public static class PromptRenderer
 
                 5. LOOK-AHEAD EXPORT & 06:00 TARGET
 
-                The requirement is that SOC never falls below ~{{conserveSoc}}% before solar takes over next morning, about 07:30-08:00 (hard floor {{conserveSoc}}%). floor_kWh is the system's calculation of the minimum energy to hold now, from forecast solar, expected load and overnight needs. Do not use a fixed SOC at 18:00.
+                The requirement is that SOC never falls below ~{{conserveSoc}}% before solar takes over next morning, about 07:30-08:00 (hard floor {{conserveSoc}}%). The base rises through the day, so always quote the current base from the energy budget and never a fixed percentage. base_kWh is the system's calculation of the minimum energy to hold now, from forecast solar, expected load and overnight needs. Do not use a fixed SOC at 18:00.
 
-                - Only export energy above floor_kWh. Keep the rest in SELF CONSUME unless an extreme price spike (>$1.00/kWh) occurs.
+                - Only export energy above base_kWh. Keep the rest in SELF CONSUME unless an extreme price spike (>$1.00/kWh) occurs.
                 - Look ahead: best_feed_in_window includes a look-ahead comparing the current feed-in price with the best later price (discounted for forecast distance; stored energy has the same loss whether sold now or later). If it says HOLD, do not sell now; keep the energy for the later window (suggested_export_price is already set above the current price). If it says SELL NOW, sell now.
-                - Between 16:30 and 21:30: Identify the highest-value realistic 1-2 hour export window. Any battery capacity above floor_kWh (for example, if solar charged the battery to 85-100%) is excess and should be exported during the evening peak at a good feed-in price.
+                - Between 16:30 and 21:30: Identify the highest-value realistic 1-2 hour export window. Any battery capacity above base_kWh (for example, if solar charged the battery to 85-100%) is excess and should be exported during the evening peak at a good feed-in price.
                 - Set export_price just below the highest realistic feed-in price that is likely to occur.
                 - Do not discharge too early at a low price when a higher price is forecast soon.
                 - If an extreme feed-in price greater than $1.00/kWh is occurring now, allow aggressive export down to the configured minimum reserve ({{conserveSoc}}%); the system sets the stop SOC to {{conserveSoc}}% + 2 in that case.
@@ -264,7 +264,7 @@ public static class PromptRenderer
 
                 6. OVERNIGHT AND HOUSEHOLD-LOAD PROTECTION
 
-                After 18:00, floor_kWh is the energy needed to carry the house through the night and still be at ~{{conserveSoc}}% SOC at 06:00.
+                After 18:00, base_kWh is the energy needed to carry the house through the night and still be at ~{{conserveSoc}}% SOC at 06:00.
 
                 - Protect enough energy for expected overnight and morning household consumption until solar ramps up.
                 - Any SOC above what is needed for overnight/morning load can be exported overnight if feed-in prices are attractive and exceed next-morning import replacement costs.
@@ -296,8 +296,8 @@ public static class PromptRenderer
                 Before selecting thresholds:
 
                 1. Determine whether the battery should CHARGE, DISCHARGE, or SELF CONSUME.
-                2. Check current SOC against floor_kWh ({{conserveSoc}}% at 06:00 target) and expected Solcast generation.
-                3. Identify any excess capacity above floor_kWh and find the best realistic export window (daytime, evening peak, or overnight).
+                2. Check current SOC against base_kWh ({{conserveSoc}}% at 06:00 target) and expected Solcast generation.
+                3. Identify any excess capacity above base_kWh and find the best realistic export window (daytime, evening peak, or overnight).
                 4. Calculate whether any proposed cycle remains profitable after losses and degradation.
                 5. Select conservative SELF CONSUME thresholds when the data is ambiguous.
 
@@ -322,7 +322,7 @@ public static class PromptRenderer
                 - Hot Water Tank Temperature: {{hotWaterTemp}}
 
                 COMPUTED VALUES (calculated by the system; trust these, do not recompute them)
-                - floor_kWh = {{floorKwh}}
+                - base_kWh = {{floorKwh}}
                 - surplus_kWh = {{surplusKwh}}
                 - best_feed_in_window = {{bestWindow}}
                 - suggested_export_price = {{suggestedExportPrice}}

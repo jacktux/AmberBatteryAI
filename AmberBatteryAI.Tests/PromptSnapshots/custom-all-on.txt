@@ -1,9 +1,9 @@
 hours=12
 now=DATE 12:00 +11:00
 soc=80
-budget=32 kWh stored of 40 kWh total (20 kWh usable above 30% floor; 8 kWh needed to reach 100%)
+budget=32 kWh stored of 40 kWh total (10.82 kWh usable above the current base of 53% SOC; 8 kWh needed to reach 100%)
 bat=0 W
-home=800 W (car SOC 45%, limit 80%: the car still needs about 28.4 kWh; priority: Must Charge)
+home=800 W (car SOC 45%, limit 80%: the car still needs about 28.3 kWh; priority: Must Charge)
 grid=On grid
 general=Current=$0.2 | Next 12h: [12:30=$0.2, 13:00=$0.2, 13:30=$0.2, 14:00=$0.2, 14:30=$0.2, 15:00=$0.2, 15:30=$0.2, 16:00=$0.2, 16:30=$0.2, 17:00=$0.2, 17:30=$0.2, 18:00=$0.2, 18:30=$0.2, 19:00=$0.2, 19:30=$0.2, 20:00=$0.2, 20:30=$0.2, 21:00=$0.2, 21:30=$0.2, 22:00=$0.2, 22:30=$0.2, 23:00=$0.2, 23:30=$0.2, 00:00=$0.2]
 feedin=Current=$0.1 | Next 12h: [12:30=$0.1, 13:00=$0.1, 13:30=$0.1, 14:00=$0.1, 14:30=$0.1, 15:00=$0.1, 15:30=$0.1, 16:00=$0.1, 16:30=$0.1, 17:00=$0.3, 17:30=$0.3, 18:00=$0.3, 18:30=$0.3, 19:00=$0.3, 19:30=$0.1, 20:00=$0.1, 20:30=$0.1, 21:00=$0.1, 21:30=$0.1, 22:00=$0.1, 22:30=$0.1, 23:00=$0.1, 23:30=$0.1, 00:00=$0.1]
@@ -22,7 +22,7 @@ hyst=0.02
 sellfloor=0.280
 conserve=30
 unchanged={{conserveSoc}}
-peak=not an active day (outside the months or a weekend)
+peak=premium window 16:00-20:00, best 30 minutes 17:00 at $0.3/kWh
 midday=midday export 0.0 of 248 kWh this month (8 kWh/day x 31 days) - 248.0 kWh still penalty-free
   trailing spaces and newline
 
@@ -47,7 +47,7 @@ Use exactly these property names:
 - hot_water is the HOT WATER section result.
 - reasoning must cover every DECISION STEP in 180 words or fewer.
 
-LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the floor, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
+LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the base, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
 "levers": {
   "strategy": "HOLD" | "SELL_NOW",
   "forecast_trust": number between 0.7 and 1.0,
@@ -60,4 +60,4 @@ LEVERS: in addition to the properties above, include a "levers" object. The syst
 - reserve_extra_points: SOC points kept above the computed export stop SOC. It can only raise the reserve. Use it when load or solar risk looks higher than the computed plan assumes.
 - export_price: the price at which selling starts, kept near suggested_export_price. Leave it out unless you have a reason.
 
-GRID BUYING (automatic; the system sets the import values itself when it buys): cheap price $0.1, stretch price $0.15. Now: no buying - short by 17.1 kWh but buy price $0.2 is above the stretch price $0.15.
+GRID BUYING (automatic; the system sets the import values itself when it buys): cheap price $0.1, stretch price $0.15. Now: no buying - short by 17 kWh but buy price $0.2 is above the stretch price $0.15.

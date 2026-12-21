@@ -1,7 +1,7 @@
 hours=12
 now=DATE 12:00 +11:00
 soc=80
-budget=32 kWh stored of 40 kWh total (20 kWh usable above 30% floor; 8 kWh needed to reach 100%)
+budget=32 kWh stored of 40 kWh total (8.42 kWh usable above the current base of 59% SOC; 8 kWh needed to reach 100%)
 bat=0 W
 home=800 W
 grid=On grid

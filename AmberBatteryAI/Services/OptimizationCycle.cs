@@ -140,27 +140,17 @@ public class OptimizationCycle(
         string solarSummary = solcast.Compact(clock.GetUtcNow(), forecastHours);
 
         string kwhBudgetSummary = "Unknown";
-        if (double.TryParse(soc, NumberStyles.Float, CultureInfo.InvariantCulture, out double socPct))
-        {
-            double storedKwh = Math.Round((socPct / 100.0) * batteryCapacityKwh, 2);
-            double neededToFullKwh = Math.Round(batteryCapacityKwh - storedKwh, 2);
-            double hardFloorPct = SocPlanner.EffectiveHardFloorPercent(conservePercent);
-            double reserve20Kwh = Math.Round(batteryCapacityKwh * hardFloorPct / 100, 2);
-            double usableAboveReserveKwh = Math.Max(0, Math.Round(storedKwh - reserve20Kwh, 2));
-
-            kwhBudgetSummary = $"{storedKwh} kWh stored of {batteryCapacityKwh} kWh total ({usableAboveReserveKwh} kWh usable above {SocPlanner.N(hardFloorPct)}% floor; {neededToFullKwh} kWh needed to reach 100%)";
-        }
 
         double avgLoadKw = inputs.Load.AvgLoadKw;
         double remainingSolarKwh = solcast.RemainingKwh;
         if (solcast.RemainingError is { } remainingError)
-            logger.LogWarning(remainingError, "Could not read remaining solar for floor calculation; assuming 0 kWh.");
+            logger.LogWarning(remainingError, "Could not read remaining solar for base calculation; assuming 0 kWh.");
 
         string currentImportState = inputs.CurrentImportState;
 
         double solarConfidence = snap.Settings.SolarConfidence;
         if (solcast.TodayError is not null)
-            logger.LogWarning(solcast.TodayError, "Could not read the hourly solar forecast; using the lump-sum floor.");
+            logger.LogWarning(solcast.TodayError, "Could not read the hourly solar forecast; using the lump-sum base.");
         // Tomorrow's forecast tells when solar takes over from the battery in the morning; without it a default hour is used.
         if (solcast.TomorrowError is not null)
             logger.LogInformation("Could not read {Entity}; the morning solar start uses the default hour.", Entities.SolarForecastTomorrowEntity);
@@ -241,6 +231,16 @@ public class OptimizationCycle(
         var reservePlan = cycle.Reserve;
         var solarBudget = cycle.Solar;
         var floorResult = cycle.Floor;
+        double baseSoc = floorResult.FloorSoc;
+        if (double.TryParse(soc, NumberStyles.Float, CultureInfo.InvariantCulture, out double socPct))
+        {
+            double storedKwh = Math.Round((socPct / 100.0) * batteryCapacityKwh, 2);
+            double neededToFullKwh = Math.Round(batteryCapacityKwh - storedKwh, 2);
+            double usableAboveBaseKwh = Math.Max(0, Math.Round(storedKwh - batteryCapacityKwh * baseSoc / 100, 2));
+
+            // The base rises through the day, so state this run's value rather than a fixed percentage.
+            kwhBudgetSummary = $"{storedKwh} kWh stored of {batteryCapacityKwh} kWh total ({usableAboveBaseKwh} kWh usable above the current base of {SocPlanner.N(baseSoc)}% SOC; {neededToFullKwh} kWh needed to reach 100%)";
+        }
         var exportStop = cycle.ExportStop;
         var gridDecision = cycle.GridBuy;
         var (floorKwh, surplusKwh, bestWindow, suggestedExportPrice, suggestedExportPowerLimit, lookAheadHold, leverEnvelope) =
@@ -409,7 +409,7 @@ public class OptimizationCycle(
 
         // The model's reasoning can describe a plan the system did not apply (for example "discharge now" while the
         // look-ahead is holding), so state what is actually in force. The logged ai_response keeps the original text.
-        decision = decision with { Reasoning = AppliedNote.Append(decision.Reasoning, decision.Mode, safeExportPrice, exportStartSoc, socNow, currentFeedInState, lookAheadHold) };
+        decision = decision with { Reasoning = AppliedNote.Append(decision.Reasoning, decision.Mode, safeExportPrice, exportStartSoc, socNow, currentFeedInState, lookAheadHold, floorParsed ? baseSoc : null) };
 
         ctx.Entry = entry = entry with
         {

@@ -229,7 +229,7 @@ public class OptimizationCycleGoldenTests
     {
         var r = await CycleHarness.RunAsync(CycleHarness.NormalDay(Noon), Noon);
 
-        Assert.Contains("floor_kWh", r.Entry.Prompt);
+        Assert.Contains("base_kWh", r.Entry.Prompt);
         Assert.Contains("OUTPUT:", r.Entry.Prompt);
         Assert.DoesNotContain("LEVERS:", r.Entry.Prompt);     // authority off
         Assert.DoesNotContain("{{", r.Entry.Prompt);          // every placeholder was filled

@@ -56,7 +56,7 @@ public static class AppliedNote
 {
     private static string F(double v) => PolicyText.F(v);
 
-    public static string Append(string? reasoning, string? mode, double exportPrice, double exportStartSoc, double soc, string feedInState, bool hold)
+    public static string Append(string? reasoning, string? mode, double exportPrice, double exportStartSoc, double soc, string feedInState, bool hold, double? baseSoc = null)
     {
         string note;
         if (!double.TryParse(feedInState, NumberStyles.Float, CultureInfo.InvariantCulture, out double feedIn))
@@ -67,6 +67,8 @@ public static class AppliedNote
             note = $"Applied: {mode}. Not exporting: feed-in ${F(feedIn)} is below the export price ${F(exportPrice)}{(hold ? " (look-ahead HOLD for a better later window)" : "")}. The battery only covers the house load.";
         else
             note = $"Applied: {mode}. Not exporting: SOC {F(soc)}% is not above the export start SOC {F(exportStartSoc)}%.";
+
+        if (baseSoc is double b) note += $" Current base: {F(Math.Round(b, 1))}% SOC.";
 
         return string.IsNullOrWhiteSpace(reasoning) ? note : reasoning.TrimEnd() + "\n\n[System] " + note;
     }

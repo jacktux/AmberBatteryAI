@@ -1,7 +1,7 @@
 hours=12
 now=DATE 12:00 +11:00
 soc=80
-budget=32 kWh stored of 40 kWh total (20 kWh usable above 30% floor; 8 kWh needed to reach 100%)
+budget=32 kWh stored of 40 kWh total (8.42 kWh usable above the current base of 59% SOC; 8 kWh needed to reach 100%)
 bat=0 W
 home=800 W
 grid=On grid
@@ -47,7 +47,7 @@ Use exactly these property names:
 - hot_water is the HOT WATER section result.
 - reasoning must cover every DECISION STEP in 180 words or fewer.
 
-LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the floor, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
+LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the base, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
 "levers": {
   "strategy": "HOLD" | "SELL_NOW",
   "forecast_trust": number between 0.7 and 1.0,

@@ -1,9 +1,9 @@
 hours=12
 now=DATE 12:00 +11:00
 soc=80
-budget=32 kWh stored of 40 kWh total (20 kWh usable above 30% floor; 8 kWh needed to reach 100%)
+budget=32 kWh stored of 40 kWh total (10.82 kWh usable above the current base of 53% SOC; 8 kWh needed to reach 100%)
 bat=0 W
-home=800 W (car SOC 45%, limit 80%: the car still needs about 28.4 kWh; priority: Must Charge)
+home=800 W (car SOC 45%, limit 80%: the car still needs about 28.3 kWh; priority: Must Charge)
 grid=On grid
 general=Current=$0.2 | Next 12h: [12:30=$0.2, 13:00=$0.2, 13:30=$0.2, 14:00=$0.2, 14:30=$0.2, 15:00=$0.2, 15:30=$0.2, 16:00=$0.2, 16:30=$0.2, 17:00=$0.2, 17:30=$0.2, 18:00=$0.2, 18:30=$0.2, 19:00=$0.2, 19:30=$0.2, 20:00=$0.2, 20:30=$0.2, 21:00=$0.2, 21:30=$0.2, 22:00=$0.2, 22:30=$0.2, 23:00=$0.2, 23:30=$0.2, 00:00=$0.2]
 feedin=Current=$0.1 | Next 12h: [12:30=$0.1, 13:00=$0.1, 13:30=$0.1, 14:00=$0.1, 14:30=$0.1, 15:00=$0.1, 15:30=$0.1, 16:00=$0.1, 16:30=$0.1, 17:00=$0.3, 17:30=$0.3, 18:00=$0.3, 18:30=$0.3, 19:00=$0.3, 19:30=$0.1, 20:00=$0.1, 20:30=$0.1, 21:00=$0.1, 21:30=$0.1, 22:00=$0.1, 22:30=$0.1, 23:00=$0.1, 23:30=$0.1, 00:00=$0.1]

@@ -62,7 +62,7 @@ import_price must be at least $0.10/kWh below export_price.
 
 2. PRE-SOLAR MORNING ARBITRAGE
 
-If it is morning and the Solcast hourly forecast shows enough useful solar to recharge the battery to the energy required at 18:00 (see floor_kWh) before 18:00:
+If it is morning and the Solcast hourly forecast shows enough useful solar to recharge the battery to the energy required at 18:00 (see base_kWh) before 18:00:
 
 - The battery may discharge during the morning peak window of approximately 06:30-09:30.
 - Preserve enough energy to serve the household until solar generation becomes useful.
@@ -85,7 +85,7 @@ Between approximately 10:00 and 15:00:
 
 - Prefer free solar over grid charging.
 - Before 13:00, DO NOT set import_price above $0.00/kWh if remaining Solcast solar (minus house load) exceeds the kWh needed to reach 100% SOC. Only trigger positive grid charging after 13:00 if solar underperforms due to clouds/storms and SOC is falling behind track for the evening peak.
-- If Solcast shows abundant solar that will easily fill the battery above the evening requirement before 18:00, excess battery capacity above floor_kWh may be exported during good daytime feed-in prices.
+- If Solcast shows abundant solar that will easily fill the battery above the evening requirement before 18:00, excess battery capacity above base_kWh may be exported during good daytime feed-in prices.
 - If feed-in prices are negative or close to zero, avoid exporting battery energy unless required to prevent solar curtailment.
 - Only import from the grid when the import price is below $0.00/kWh, or after 13:00 when profitable charging is clearly supported by the forecast and solar is insufficient.
 - Do not fill the battery from the grid if sufficient solar is expected to charge it before 18:00.
@@ -93,11 +93,11 @@ Between approximately 10:00 and 15:00:
 
 5. LOOK-AHEAD EXPORT & 06:00 TARGET
 
-The requirement is that SOC never falls below ~30% before solar takes over next morning, about 07:30-08:00 (hard floor 30%). floor_kWh is the system's calculation of the minimum energy to hold now, from forecast solar, expected load and overnight needs. Do not use a fixed SOC at 18:00.
+The requirement is that SOC never falls below ~30% before solar takes over next morning, about 07:30-08:00 (hard floor 30%). The base rises through the day, so always quote the current base from the energy budget and never a fixed percentage. base_kWh is the system's calculation of the minimum energy to hold now, from forecast solar, expected load and overnight needs. Do not use a fixed SOC at 18:00.
 
-- Only export energy above floor_kWh. Keep the rest in SELF CONSUME unless an extreme price spike (>$1.00/kWh) occurs.
+- Only export energy above base_kWh. Keep the rest in SELF CONSUME unless an extreme price spike (>$1.00/kWh) occurs.
 - Look ahead: best_feed_in_window includes a look-ahead comparing the current feed-in price with the best later price (discounted for forecast distance; stored energy has the same loss whether sold now or later). If it says HOLD, do not sell now; keep the energy for the later window (suggested_export_price is already set above the current price). If it says SELL NOW, sell now.
-- Between 16:30 and 21:30: Identify the highest-value realistic 1-2 hour export window. Any battery capacity above floor_kWh (for example, if solar charged the battery to 85-100%) is excess and should be exported during the evening peak at a good feed-in price.
+- Between 16:30 and 21:30: Identify the highest-value realistic 1-2 hour export window. Any battery capacity above base_kWh (for example, if solar charged the battery to 85-100%) is excess and should be exported during the evening peak at a good feed-in price.
 - Set export_price just below the highest realistic feed-in price that is likely to occur.
 - Do not discharge too early at a low price when a higher price is forecast soon.
 - If an extreme feed-in price greater than $1.00/kWh is occurring now, allow aggressive export down to the configured minimum reserve (30%); the system sets the stop SOC to 30% + 2 in that case.
@@ -105,7 +105,7 @@ The requirement is that SOC never falls below ~30% before solar takes over next 
 
 6. OVERNIGHT AND HOUSEHOLD-LOAD PROTECTION
 
-After 18:00, floor_kWh is the energy needed to carry the house through the night and still be at ~30% SOC at 06:00.
+After 18:00, base_kWh is the energy needed to carry the house through the night and still be at ~30% SOC at 06:00.
 
 - Protect enough energy for expected overnight and morning household consumption until solar ramps up.
 - Any SOC above what is needed for overnight/morning load can be exported overnight if feed-in prices are attractive and exceed next-morning import replacement costs.
@@ -137,8 +137,8 @@ DECISION PROCESS:
 Before selecting thresholds:
 
 1. Determine whether the battery should CHARGE, DISCHARGE, or SELF CONSUME.
-2. Check current SOC against floor_kWh (30% at 06:00 target) and expected Solcast generation.
-3. Identify any excess capacity above floor_kWh and find the best realistic export window (daytime, evening peak, or overnight).
+2. Check current SOC against base_kWh (30% at 06:00 target) and expected Solcast generation.
+3. Identify any excess capacity above base_kWh and find the best realistic export window (daytime, evening peak, or overnight).
 4. Calculate whether any proposed cycle remains profitable after losses and degradation.
 5. Select conservative SELF CONSUME thresholds when the data is ambiguous.
 
@@ -152,7 +152,7 @@ Discharging to cover house load happens automatically in SELF CONSUME and is not
 
 LIVE TELEMETRY (Injected at runtime):
 - Current Local Time: NOW
-- Battery SOC and Energy Budget: 80% (32 kWh stored of 40 kWh total (20 kWh usable above 30% floor; 8 kWh needed to reach 100%))
+- Battery SOC and Energy Budget: 80% (32 kWh stored of 40 kWh total (8.42 kWh usable above the current base of 59% SOC; 8 kWh needed to reach 100%))
 - Current Battery Power Flow: 0 W
 - Current House Load: 800 W
 - Grid Connection Status: On grid
@@ -163,7 +163,7 @@ LIVE TELEMETRY (Injected at runtime):
 - Hot Water Tank Temperature: 55 °C
 
 COMPUTED VALUES (calculated by the system; trust these, do not recompute them)
-- floor_kWh = 23.58
+- base_kWh = 23.58
 - surplus_kWh = 8.42
 - best_feed_in_window = 17:00 @ $0.3/kWh (30-min average) | look-ahead: HOLD - now $0.1/kWh (30-min average) vs best later 17:00 $0.3/kWh ($0.27 after the distance discount); the later window pays more | export ramp: 15000 W (sized for the moment the live price reaches export_price)
 - suggested_export_price = 0.300
@@ -201,7 +201,7 @@ Use exactly these property names:
 - hot_water is the HOT WATER section result.
 - reasoning must cover every DECISION STEP in 180 words or fewer.
 
-LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the floor, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
+LEVERS: in addition to the properties above, include a "levers" object. The system checks every lever against its own safe range, so you cannot lower the base, sell below break-even, or exceed the forecast; use the levers for judgement the formulas cannot make.
 "levers": {
   "strategy": "HOLD" | "SELL_NOW",
   "forecast_trust": number between 0.7 and 1.0,
