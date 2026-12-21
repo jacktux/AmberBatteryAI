@@ -23,7 +23,7 @@ public class PromptRendererTests
     }
 
     [Fact] public void Placeholders_HaveUniqueKeys()
-        => Assert.Equal(23, PromptRenderer.Placeholders(Model()).Select(p => p.Key).Distinct().Count());
+        => Assert.Equal(24, PromptRenderer.Placeholders(Model()).Select(p => p.Key).Distinct().Count());
 
     [Fact] public void Custom_PeakAndMiddayPlaceholdersFallBackToNotApplicable()
     {

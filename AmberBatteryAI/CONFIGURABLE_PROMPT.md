@@ -103,7 +103,8 @@ The system calculates these values and replaces the placeholders before each run
 
 ```
 COMPUTED VALUES (calculated by the system; trust these, do not recompute them)
-- floor_kWh = {{floorKwh}}
+- base_kWh = {{floorKwh}}
+- base_soc = {{baseSoc}}%
 - surplus_kWh = {{surplusKwh}}
 - best_feed_in_window = {{bestWindow}}
 - suggested_export_price = {{suggestedExportPrice}}

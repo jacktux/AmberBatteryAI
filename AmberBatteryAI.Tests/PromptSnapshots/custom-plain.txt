@@ -19,4 +19,4 @@ Use exactly these property names:
 - export_power_limit and import_power_limit are in watts.
 - export_power_limit must be suggested_export_power_limit from COMPUTED VALUES, copied unchanged.
 - hot_water is the HOT WATER section result.
-- reasoning must cover every DECISION STEP in 180 words or fewer.
+- reasoning must cover every DECISION STEP in 180 words or fewer. When you refer to the lowest SOC the battery may fall to, call it the "base" and quote the base_soc value of this run (for example "SOC 71% is well above the 32% base"); never write "floor" or a fixed percentage such as 15%.

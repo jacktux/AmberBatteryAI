@@ -32,6 +32,7 @@ public sealed record PromptModel
     public required string ExportPriceHysteresis { get; init; }
     public required string EffectiveSellFloor { get; init; }
     public required string ConserveSoc { get; init; }
+    public string BaseSoc { get; init; } = "unknown";
     /// <summary>Null when the midday export penalty is off.</summary>
     public required string? MiddayText { get; init; }
     /// <summary>Empty when peak prep is off.</summary>
@@ -80,7 +81,7 @@ public static class PromptRenderer
         - export_power_limit and import_power_limit are in watts.
         - export_power_limit must be suggested_export_power_limit from COMPUTED VALUES, copied unchanged.
         - hot_water is the HOT WATER section result.
-        - reasoning must cover every DECISION STEP in 180 words or fewer.
+        - reasoning must cover every DECISION STEP in 180 words or fewer. When you refer to the lowest SOC the battery may fall to, call it the "base" and quote the base_soc value of this run (for example "SOC 71% is well above the 32% base"); never write "floor" or a fixed percentage such as 15%.
         """;
 
     /// <summary>T4: the car's charging and state go on the house load line, so the model sees why the load is high.</summary>
@@ -129,6 +130,7 @@ public static class PromptRenderer
         new("{{solarSummary}}", m.SolarSummary),
         new("{{hotWaterTemp}}", m.HotWaterTemp),
         new("{{floorKwh}}", m.FloorKwh),
+        new("{{baseSoc}}", m.BaseSoc),
         new("{{surplusKwh}}", m.SurplusKwh),
         new("{{bestWindow}}", m.BestWindow),
         new("{{suggestedExportPrice}}", m.SuggestedExportPrice),
@@ -155,14 +157,14 @@ public static class PromptRenderer
             generalSummary = m.GeneralSummary, feedInSummary = m.FeedInSummary, weatherSummary = m.WeatherSummary, solarSummary = m.SolarSummary, hotWaterTemp = m.HotWaterTemp,
             floorKwh = m.FloorKwh, surplusKwh = m.SurplusKwh, bestWindow = m.BestWindow, suggestedExportPrice = m.SuggestedExportPrice,
             suggestedExportPowerLimit = m.SuggestedExportPowerLimit, hotWaterFull = m.HotWaterFull, exportStartSoc = m.ExportStartSoc, importMinStopSoc = m.ImportMinStopSoc,
-            exportPriceHysteresis = m.ExportPriceHysteresis, effectiveSellFloor = m.EffectiveSellFloor, conserveSoc = m.ConserveSoc;
+            exportPriceHysteresis = m.ExportPriceHysteresis, effectiveSellFloor = m.EffectiveSellFloor, conserveSoc = m.ConserveSoc, baseSoc = m.BaseSoc;
         return $$"""
                 You are a quantitative wholesale electricity arbitrage trader managing a Sigenstor home battery in NSW, Australia.
 
                 Your objective is to maximize net financial profit in AUD over the next {{forecastHours}} hours while:
                 - Accounting for approximately 10% round-trip battery and inverter losses.
                 - Accounting for a battery degradation cost of $0.05/kWh.
-                - Maintaining enough energy for household consumption, specifically ensuring the battery is at ~{{conserveSoc}}% SOC at 06:00 the next morning (never below the 20% hard floor) to cover overnight and next-morning loads.
+                - Maintaining enough energy for household consumption, specifically ensuring the battery is at ~{{conserveSoc}}% SOC at 06:00 the next morning (the base never drops below that target) to cover overnight and next-morning loads.
                 - Avoiding unnecessary battery cycling.
                 - Following all safety rules below.
 
@@ -252,14 +254,14 @@ public static class PromptRenderer
 
                 5. LOOK-AHEAD EXPORT & 06:00 TARGET
 
-                The requirement is that SOC never falls below ~{{conserveSoc}}% before solar takes over next morning, about 07:30-08:00 (hard floor {{conserveSoc}}%). The base rises through the day, so always quote the current base from the energy budget and never a fixed percentage. base_kWh is the system's calculation of the minimum energy to hold now, from forecast solar, expected load and overnight needs. Do not use a fixed SOC at 18:00.
+                The requirement is that SOC never falls below ~{{conserveSoc}}% before solar takes over next morning, about 07:30-08:00 (the 06:00 target is {{conserveSoc}}%). The base rises through the day, so the only SOC limit to quote is the current base (base_soc), never a fixed percentage. base_kWh is the system's calculation of the minimum energy to hold now, from forecast solar, expected load and overnight needs. Do not use a fixed SOC at 18:00.
 
                 - Only export energy above base_kWh. Keep the rest in SELF CONSUME unless an extreme price spike (>$1.00/kWh) occurs.
                 - Look ahead: best_feed_in_window includes a look-ahead comparing the current feed-in price with the best later price (discounted for forecast distance; stored energy has the same loss whether sold now or later). If it says HOLD, do not sell now; keep the energy for the later window (suggested_export_price is already set above the current price). If it says SELL NOW, sell now.
                 - Between 16:30 and 21:30: Identify the highest-value realistic 1-2 hour export window. Any battery capacity above base_kWh (for example, if solar charged the battery to 85-100%) is excess and should be exported during the evening peak at a good feed-in price.
                 - Set export_price just below the highest realistic feed-in price that is likely to occur.
                 - Do not discharge too early at a low price when a higher price is forecast soon.
-                - If an extreme feed-in price greater than $1.00/kWh is occurring now, allow aggressive export down to the configured minimum reserve ({{conserveSoc}}%); the system sets the stop SOC to {{conserveSoc}}% + 2 in that case.
+                - If an extreme feed-in price greater than $1.00/kWh is occurring now, allow aggressive export; the system sets the stop SOC to the conserve minimum ({{conserveSoc}}%) + 2 in that case.
                 - Do not export energy that will need to be repurchased later at a higher price.
 
                 6. OVERNIGHT AND HOUSEHOLD-LOAD PROTECTION
@@ -323,6 +325,7 @@ public static class PromptRenderer
 
                 COMPUTED VALUES (calculated by the system; trust these, do not recompute them)
                 - base_kWh = {{floorKwh}}
+                - base_soc = {{baseSoc}}% (the current base as a SOC; it rises through the day)
                 - surplus_kWh = {{surplusKwh}}
                 - best_feed_in_window = {{bestWindow}}
                 - suggested_export_price = {{suggestedExportPrice}}

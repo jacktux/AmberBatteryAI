@@ -1,6 +1,11 @@
 # Changelog
 # Changelog
 
+## 2.0.2
+
+### Fixed
+- The AI still quoted a fixed "15% floor" because the prompt called the 06:00 conserve percentage the "hard floor" and "minimum reserve". Those phrases are gone; the prompt now gives `base_soc` (this run's base SOC) and instructs the AI to call it the "base" and never quote a fixed percentage. `{{baseSoc}}` is available to custom prompts.
+
 ## 2.0.1
 
 ### Changed

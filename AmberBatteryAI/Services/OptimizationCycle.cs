@@ -338,7 +338,7 @@ public class OptimizationCycle(
             GridStatus = gridStatus, GeneralSummary = generalSummary, FeedInSummary = feedInSummary, WeatherSummary = weatherSummary, SolarSummary = solarSummary,
             HotWaterTemp = hotWaterTemp, FloorKwh = floorKwh, SurplusKwh = surplusKwh, BestWindow = bestWindow, SuggestedExportPrice = suggestedExportPrice,
             SuggestedExportPowerLimit = suggestedExportPowerLimit, HotWaterFull = hotWaterFull.Text, ExportStartSoc = exportStartSocText, ImportMinStopSoc = importMinStopSocText,
-            ExportPriceHysteresis = exportPriceHysteresisText, EffectiveSellFloor = effectiveSellFloorText, ConserveSoc = F(conservePercent),
+            ExportPriceHysteresis = exportPriceHysteresisText, EffectiveSellFloor = effectiveSellFloorText, ConserveSoc = F(conservePercent), BaseSoc = floorParsed ? SocPlanner.N(baseSoc) : "unknown",
             MiddayText = middayStatus.Enabled ? middayStatus.Text : null, PeakText = peakText,
             Authority = authority, AiContext = authority == AiAuthority.Off ? "" : BuildAiContext(),
             GridBuy = gridBuyEnabled ? new GridBuyPrompt(cheapImportPrice, stretchImportPrice, gridBuyPlan.Buy, gridBuyPlan.Reason) : null
