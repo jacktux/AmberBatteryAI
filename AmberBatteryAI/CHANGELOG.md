@@ -1,10 +1,14 @@
 # Changelog
 # Changelog
 
-## 2.0.0
+## 2.0.1
 
 ### Changed
 - The AI prompt now calls the dynamic floor the "base" (`base_kWh`) and the energy budget shows this run's base SOC instead of a fixed floor percentage; the `[System] Applied` note ends with "Current base: N% SOC.".
+
+## 2.0.0
+
+### Changed
 - Runs on .NET 10 (was .NET 8): the add-on image is built on `mcr.microsoft.com/dotnet/sdk:10.0-alpine` and runs on `mcr.microsoft.com/dotnet/aspnet:10.0-alpine`.
 - Internal rewrite of the optimizer into pure planners (Domain), adapters (Infrastructure) and a thin `OptimizationCycle` + `BatteryOptimizerWorker` (Application); see `docs/ARCHITECTURE.md`. Decisions, the decision log and the AI prompt are unchanged, guarded by golden, invariant and prompt-snapshot tests.
 - The output helpers (`input_number.export_price`, `export_stop_soc`, `export_power_limit`, `import_price`, `import_stop_soc`, `import_power_limit`) can now be remapped with `HomeAssistant:*Entity` settings; defaults are unchanged and deployed automations follow them.
