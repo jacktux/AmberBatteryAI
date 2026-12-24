@@ -131,7 +131,8 @@ public static class PeakPrep
         IReadOnlyList<PricePoint> BuyPrices,
         double? BuyNow,
         double PowerKw,
-        double Tolerance);
+        double Tolerance,
+        double HotWaterKwh = 0);
 
     public record ResellResult(GridBuyPlan Plan, DateTime? NextWindowStart);
 
@@ -162,7 +163,9 @@ public static class PeakPrep
         double room = Math.Max(0, full - stored);
         double solar = i.SolarSlots.Where(x => x.Start >= Floor30(i.Now) && x.Start < peak.WindowStart)
             .Sum(x => Math.Max(0, x.Kw * 0.9 * i.SolarConfidence - i.DaytimeLoadKw) * 0.5);
-        double need = Math.Min(room, Math.Max(0, room - solar));
+        // Hot water heated before the window comes out of the battery, so the battery must be refilled by that much more.
+        double hotWater = Math.Max(0, i.HotWaterKwh);
+        double need = Math.Max(0, room + hotWater - solar);
         if (need <= 0.2)
             return No($"solar ({K(solar)} kWh net) is expected to fill the battery before {s.StartHour:0.#}:00");
 
@@ -186,7 +189,7 @@ public static class PeakPrep
             left -= take;
         }
 
-        string needText = $"need {K(need)} kWh to be full for the {s.StartHour:0.#}:00 window (room {K(room)} kWh, solar nets {K(solar)} kWh); sells at about ${P(peak.Price)} so buying is worth it up to ${P(ceiling)}";
+        string needText = $"need {K(need)} kWh to be full for the {s.StartHour:0.#}:00 window (room {K(room)} kWh{(hotWater > 0 ? $", hot water heating {K(hotWater)} kWh" : "")}, solar nets {K(solar)} kWh); sells at about ${P(peak.Price)} so buying is worth it up to ${P(ceiling)}";
         if (chosen.Count == 0)
             return No($"{needText}, but the cheapest slot before the window is ${P(buckets.Min(b => b.Price))}");
 

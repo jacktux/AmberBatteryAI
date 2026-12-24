@@ -35,6 +35,19 @@ public static partial class HotWaterPlanner
         return Math.Round(Math.Min(need, kw * hours), 2);
     }
 
+    /// <summary>
+    /// Battery energy the Full heating is expected to use before <paramref name="beforeHour"/> (the premium window opens), so grid
+    /// buying can cover it while the price is low. Zero when the tank is at 80 C or unknown, or the Full window opens at or after
+    /// <paramref name="beforeHour"/>. Inside the Full window it counts only while the check says YES; before it the schedule is expected to trigger.
+    /// </summary>
+    public static double ExpectedFullKwhBefore(double? tankC, double hourOfDay, double beforeHour, double kwhPerDegC, bool fullOkNow)
+    {
+        if (tankC is not double t || t >= FullTempC || kwhPerDegC <= 0) return 0;
+        if (FullWindowStartHour >= beforeHour || hourOfDay >= beforeHour) return 0;
+        if (hourOfDay >= FullWindowStartHour && !fullOkNow) return 0;
+        return Math.Round((FullTempC - t) * kwhPerDegC, 2);
+    }
+
     public record FullAssessment(bool Ok, string Detail, double ReserveKwh)
     {
         public string Text => (Ok ? "YES - " : "NO - ") + Detail;

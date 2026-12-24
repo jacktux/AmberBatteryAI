@@ -68,6 +68,39 @@ public class PeakPrepTests
     }
 
     [Fact]
+    public void HotWaterHeatingBeforeTheWindowIsBoughtToo()
+    {
+        var peak = new PeakPrep.Peak(At(16), At(20), At(17), 0.245);
+        var buy = Prices(_ => 0.09);
+        var without = PeakPrep.PlanResell(On, peak, Input(90, 0.09, buy));
+        var with = PeakPrep.PlanResell(On, peak, Input(90, 0.09, buy) with { HotWaterKwh = 6.9 });
+        Assert.True(with.Plan.Buy, with.Plan.Reason);
+        Assert.Equal(without.Plan.ShortfallKwh + 6.9, with.Plan.ShortfallKwh, 2);
+        Assert.Contains("hot water heating 6.9 kWh", with.Plan.Reason);
+    }
+
+    [Fact]
+    public void HotWaterIsNettedAgainstSolarAndDoesNotRaiseThePriceCeiling()
+    {
+        var peak = new PeakPrep.Peak(At(16), At(20), At(17), 0.245);
+        var plenty = PeakPrep.PlanResell(On, peak, Input(60, 0.09, Prices(_ => 0.09), solarKw: 12) with { HotWaterKwh = 6.9 });
+        Assert.False(plenty.Plan.Buy);
+        var dear = PeakPrep.PlanResell(On, peak, Input(60, 0.16, Prices(_ => 0.16)) with { HotWaterKwh = 6.9 });
+        Assert.False(dear.Plan.Buy);
+    }
+
+    [Fact]
+    public void ExpectedHotWaterCountsOnlyWhatTheScheduleWillStillHeatBeforeTheWindow()
+    {
+        Assert.Equal(6.86, HotWaterPlanner.ExpectedFullKwhBefore(22.8, 10.25, 16, 0.12, false), 2);
+        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(80, 10.25, 16, 0.12, false));
+        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(null, 10.25, 16, 0.12, false));
+        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(22.8, 12, 16, 0.12, false));
+        Assert.True(HotWaterPlanner.ExpectedFullKwhBefore(22.8, 12, 16, 0.12, true) > 0);
+        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(22.8, 10, 11, 0.12, true));
+    }
+
+    [Fact]
     public void DoesNotBuyWhenThePeakDoesNotBeatTheBuyPriceAfterCosts()
     {
         var peak = new PeakPrep.Peak(At(16), At(20), At(17), 0.245);

@@ -97,7 +97,7 @@ public static class CyclePlanner
 
         var stop = ExportStop.From(floor.FloorSoc, i.StopMarginPoints, i.MinExportStopSoc, i.MaxExportStopSoc);
         var export = Export(i, floor, reserve);
-        var grid = GridBuy(i, floor, solar);
+        var grid = GridBuy(i, floor, solar, hotWater.Ok);
         return new CyclePlan(solar, hotWater, reserve, floor, stop, export, grid);
     }
 
@@ -140,8 +140,9 @@ public static class CyclePlanner
         return new ExportOutcome(floorKwh.ToString("0.##"), surplus.ToString("0.##"), window, price, limit, hold, envelope);
     }
 
-    private static GridBuyDecision GridBuy(CyclePlanInput i, FloorResult floor, SolarBudget solar)
+    private static GridBuyDecision GridBuy(CyclePlanInput i, FloorResult floor, SolarBudget solar, bool hotWaterOkNow)
     {
+        double hour = i.LocalNow.TimeOfDay.TotalHours;
         bool floorKnown = floor.Known && floor.UsableForPlanning;
         double soc = i.SocPercent ?? 0;
         double floorKwh = floor.Kwh ?? 0;
@@ -155,7 +156,8 @@ public static class CyclePlanner
             LookAheadBuyPlanner.CarShareKwh(i.Car.NeedKwh, i.Car.Priority, i.EvPowerW, solar.NetKwh, soc / 100 * i.CapacityKwh, floorKwh));
 
         var resell = new PeakPrep.ResellInput(i.LocalNow, soc, i.CapacityKwh, i.MaxImportStopSoc, i.MaxImportPrice, i.SolarSlots, i.Settings.SolarConfidence,
-            i.Settings.DaytimeLoadKw, i.BuyPrices, i.ImportPrice, i.GridBuyPowerKw, i.LookAheadTolerance);
+            i.Settings.DaytimeLoadKw, i.BuyPrices, i.ImportPrice, i.GridBuyPowerKw, i.LookAheadTolerance,
+            HotWaterPlanner.ExpectedFullKwhBefore(i.TankC, hour, i.PeakSettings.StartHour, i.HotWaterKwhPerDegC, hotWaterOkNow));
 
         return GridBuyArbiter.Decide(new GridBuyArbiterInput(floorKnown, i.SocPercent is not null, baseInput, i.LookAheadBuyEnabled, look, i.PeakSettings, i.Peak, resell,
             i.ForceOn, soc, i.ForceTarget, i.MaxImportStopSoc, i.ImportPrice, i.MaxImportPrice, i.PreviousNextBuyWindow, i.Zone));

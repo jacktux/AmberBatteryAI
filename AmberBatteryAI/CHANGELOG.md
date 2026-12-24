@@ -1,6 +1,11 @@
 # Changelog
 # Changelog
 
+## 2.1.0
+
+### Changed
+- Peak resell now also buys the energy the hot water Full heating is expected to use before the premium window (until the tank is at 80 C, or while the Full check says YES once inside the 11:00-16:00 window), so it is bought at the cheap price instead of drawn from the battery later. It is netted against solar and uses the same price ceiling as the rest of the resell purchase; no maximum price changed.
+
 ## 2.0.3
 
 ### Changed
