@@ -19,7 +19,8 @@ public sealed record HotWaterInput(
     double DaytimeLoadKw,
     double KwhPerDegC,
     double MinSocPercent,
-    double MarginKwh)
+    double MarginKwh,
+    double MaxStopSocPercent = 100)
 {
     public static double? ParseFinite(string? text) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) ? v : null;
@@ -34,10 +35,11 @@ public static partial class HotWaterPlanner
     public static FullAssessment Assess(HotWaterInput i)
     {
         double net = SolarBudget.At(i.RemainingSolarKwh, i.AvgLoadKw, i.DaytimeLoadKw, i.HourOfDay, i.SolarConfidence).Scaled(i.Delivery.Ratio).NetKwh;
+        double? room = i.SocPercent is double soc ? Math.Max(0, i.CapacityKwh * Math.Clamp(i.MaxStopSocPercent, 0, 100) / 100 - soc / 100 * i.CapacityKwh) : null;
         var result = AssessFull(i.TankC, i.SocPercent, i.CapacityKwh, net,
             SocPlanner.RequiredKwhAt18(i.CapacityKwh, i.AvgLoadKw, i.ConservePercent),
             i.KwhPerDegC, i.HourOfDay, i.ImportPrice, i.Car,
-            Math.Clamp(i.MinSocPercent, 0, 100), Math.Max(0, i.MarginKwh), i.AlreadyFull);
+            Math.Clamp(i.MinSocPercent, 0, 100), Math.Max(0, i.MarginKwh), i.AlreadyFull, room);
         return i.Delivery.Applied ? result with { Detail = $"{result.Detail}; {i.Delivery.Text}" } : result;
     }
 }

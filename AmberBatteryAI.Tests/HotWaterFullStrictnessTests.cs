@@ -68,4 +68,27 @@ public class SolarDeliveryTests
         Assert.False(SolarDelivery.Compute(Samples(500), Forecast(0.5), Now).Applied);
         Assert.Equal(SolarDelivery.MinRatio, SolarDelivery.Compute(Samples(10), Forecast(4.2), Now).Ratio);
     }
+
+    [Fact]
+    public void StaysMinimalWhenSolarCannotCoverRefillPlusHeating()
+    {
+        // 24 Dec 12:15: 40 kWh battery at 52% (19.2 kWh room), net solar 2 kWh, tank 22.8 C.
+        var grid = HotWaterPlanner.AssessFull(22.8, 52, 40, 2, 13.9, 0.12, 12.25, 0.12, null, 35, 3, false, 19.2);
+        Assert.False(grid.Ok);
+        Assert.False(grid.SolarCoversFull);
+        Assert.Contains("filled from the grid: staying on Minimal", grid.Detail);
+        // The same inputs without the rule pass the old check.
+        Assert.True(HotWaterPlanner.AssessFull(22.8, 52, 40, 2, 13.9, 0.12, 12.25, 0.12, null, 35, 0, false).Ok);
+    }
+
+    [Fact]
+    public void FullStillAllowedWhenSolarCoversBothAndLatchedFullHasSlack()
+    {
+        Assert.True(HotWaterPlanner.AssessFull(22.8, 52, 40, 30, 13.9, 0.12, 12.25, 0.12, null, 35, 3, false, 19.2).Ok);
+        Assert.False(HotWaterPlanner.AssessFull(22.8, 52, 40, 24, 13.9, 0.12, 12.25, 0.12, null, 35, 3, false, 19.2).Ok);
+        Assert.True(HotWaterPlanner.AssessFull(22.8, 52, 40, 24, 13.9, 0.12, 12.25, 0.12, null, 35, 3, true, 19.2).Ok);
+        Assert.False(HotWaterPlanner.AssessFull(22.8, 52, 40, 20, 13.9, 0.12, 12.25, 0.12, null, 35, 3, true, 19.2).Ok);
+        // A negative import price pays for the heating.
+        Assert.True(HotWaterPlanner.AssessFull(22.8, 52, 40, 0, 13.9, 0.12, 12.25, -0.01, null, 35, 3, false, 19.2).Ok);
+    }
 }

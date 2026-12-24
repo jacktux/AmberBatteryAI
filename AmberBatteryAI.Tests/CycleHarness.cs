@@ -147,7 +147,7 @@ internal static class CycleHarness
         ha.Set("sensor.amber_express_home_feed_in_price", liveFeedIn.ToString("0.###"), new { forecast = AmberForecast(now, 24, i => i is >= 10 and <= 14 ? 0.30 : liveFeedIn) });
         ha.Set("sensor.solcast_pv_forecast_forecast_today", "30", new { detailedForecast = SolcastSlots(now, 6, 18, 3) });
         ha.Set("sensor.solcast_pv_forecast_forecast_tomorrow", "30", new { detailedForecast = SolcastSlots(now, 7, 17, 4, 1) });
-        ha.Set("sensor.solcast_pv_forecast_forecast_remaining_today", "12");
+        ha.Set("sensor.solcast_pv_forecast_forecast_remaining_today", "40");
         ha.AiDecision = new Dictionary<string, object?>
         {
             ["mode"] = "SELF CONSUME",

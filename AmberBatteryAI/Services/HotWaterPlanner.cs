@@ -36,21 +36,45 @@ public static partial class HotWaterPlanner
     }
 
     /// <summary>
-    /// Battery energy the Full heating is expected to use before <paramref name="beforeHour"/> (the premium window opens), so grid
+    /// Battery energy the hot water heating is expected to use before <paramref name="beforeHour"/> (the premium window opens), so grid
     /// buying can cover it while the price is low. Zero when the tank is at 80 C or unknown, or the Full window opens at or after
     /// <paramref name="beforeHour"/>. Inside the Full window it counts only while the check says YES; before it the schedule is expected to trigger.
     /// </summary>
-    public static double ExpectedFullKwhBefore(double? tankC, double hourOfDay, double beforeHour, double kwhPerDegC, bool fullOkNow)
+    public static double ExpectedHeatingKwhBefore(double? tankC, double hourOfDay, double beforeHour, double kwhPerDegC, bool fullOkNow, bool solarCoversFull)
     {
-        if (tankC is not double t || t >= FullTempC || kwhPerDegC <= 0) return 0;
-        if (FullWindowStartHour >= beforeHour || hourOfDay >= beforeHour) return 0;
-        if (hourOfDay >= FullWindowStartHour && !fullOkNow) return 0;
-        return Math.Round((FullTempC - t) * kwhPerDegC, 2);
+        if (tankC is not double t || t >= FullTempC || kwhPerDegC <= 0 || hourOfDay >= beforeHour) return 0;
+        bool fullLikely = FullWindowStartHour < beforeHour && solarCoversFull && (hourOfDay < FullWindowStartHour || fullOkNow);
+        // On grid days the tank stays on Minimal: only the heating up to 60 C still to come is counted.
+        double target = fullLikely ? FullTempC : hourOfDay < MinimalHeatingEndHour ? MinimalTempC : t;
+        return Math.Round(Math.Max(0, target - t) * kwhPerDegC, 2);
     }
 
-    public record FullAssessment(bool Ok, string Detail, double ReserveKwh)
+    public record FullAssessment(bool Ok, string Detail, double ReserveKwh, bool SolarCoversFull = true)
     {
         public string Text => (Ok ? "YES - " : "NO - ") + Detail;
+    }
+
+    /// <summary>An already-Full tank stays Full while solar is this far short of the fill-up plus heating, so the check does not flip at the line.</summary>
+    public const double GridDayHoldKwh = 3;
+
+    /// <summary>
+    /// Full is for days when solar pays for it. When the net solar still to come cannot cover refilling the battery (<paramref name="roomKwh"/>
+    /// to the import stop SOC) plus the Full heating, the battery has to be topped up from the grid, so the tank stays on Minimal (60 C).
+    /// <paramref name="roomKwh"/> null skips the rule. A negative import price (heating is paid) is exempt.
+    /// </summary>
+    public static FullAssessment AssessFull(
+        double? tankC, double? socPercent, double capacityKwh, double netSolarKwhUntil18, double requiredKwhAt18, double kwhPerDegC, double hourOfDay,
+        double? importPriceNow, CarDraw? car, double minSocPercent, double marginKwh, bool alreadyFull, double? roomKwh)
+    {
+        var r = AssessFull(tankC, socPercent, capacityKwh, netSolarKwhUntil18, requiredKwhAt18, kwhPerDegC, hourOfDay, importPriceNow, car, minSocPercent, marginKwh, alreadyFull);
+        if (roomKwh is not double room || tankC is not double t || t >= FullTempC || importPriceNow is < 0) return r;
+
+        double heat = (FullTempC - t) * kwhPerDegC;
+        double need = room + heat;
+        double have = netSolarKwhUntil18 + (alreadyFull ? GridDayHoldKwh : 0);
+        if (have >= need) return r;
+        string why = $"net solar {N(netSolarKwhUntil18)} kWh cannot cover refilling the battery ({N(room)} kWh room) plus heating {N(t)} C to {FullTempC:0} C ({N(heat)} kWh), so the battery would be filled from the grid: staying on Minimal";
+        return r with { Ok = false, Detail = r.Ok ? why : $"{r.Detail}; {why}", SolarCoversFull = false };
     }
 
     public static FullAssessment AssessFull(

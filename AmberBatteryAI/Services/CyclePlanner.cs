@@ -87,7 +87,7 @@ public static class CyclePlanner
         double hour = i.LocalNow.TimeOfDay.TotalHours;
 
         var hotWater = HotWaterPlanner.Assess(new HotWaterInput(i.TankC, FiniteOrNull(i.SocPercent), i.CapacityKwh, i.RemainingSolarKwh, i.AvgLoadKw, i.ConservePercent, hour,
-            i.ImportPrice, i.CarDraw, i.Delivery, i.HotWaterAlreadyFull, i.Settings.SolarConfidenceRaw, i.Settings.DaytimeLoadKw, i.HotWaterKwhPerDegC, i.HotWaterMinSoc, i.HotWaterMarginKwh));
+            i.ImportPrice, i.CarDraw, i.Delivery, i.HotWaterAlreadyFull, i.Settings.SolarConfidenceRaw, i.Settings.DaytimeLoadKw, i.HotWaterKwhPerDegC, i.HotWaterMinSoc, i.HotWaterMarginKwh, i.MaxImportStopSoc));
 
         var reserve = ReservePlanner.Plan(i.Reserve);
         var solar = SolarBudget.At(i.RemainingSolarKwh, i.AvgLoadKw, i.Settings.DaytimeLoadKw, hour, i.Settings.SolarConfidence);
@@ -97,7 +97,7 @@ public static class CyclePlanner
 
         var stop = ExportStop.From(floor.FloorSoc, i.StopMarginPoints, i.MinExportStopSoc, i.MaxExportStopSoc);
         var export = Export(i, floor, reserve);
-        var grid = GridBuy(i, floor, solar, hotWater.Ok);
+        var grid = GridBuy(i, floor, solar, hotWater);
         return new CyclePlan(solar, hotWater, reserve, floor, stop, export, grid);
     }
 
@@ -140,7 +140,7 @@ public static class CyclePlanner
         return new ExportOutcome(floorKwh.ToString("0.##"), surplus.ToString("0.##"), window, price, limit, hold, envelope);
     }
 
-    private static GridBuyDecision GridBuy(CyclePlanInput i, FloorResult floor, SolarBudget solar, bool hotWaterOkNow)
+    private static GridBuyDecision GridBuy(CyclePlanInput i, FloorResult floor, SolarBudget solar, HotWaterPlanner.FullAssessment hotWater)
     {
         double hour = i.LocalNow.TimeOfDay.TotalHours;
         bool floorKnown = floor.Known && floor.UsableForPlanning;
@@ -157,7 +157,7 @@ public static class CyclePlanner
 
         var resell = new PeakPrep.ResellInput(i.LocalNow, soc, i.CapacityKwh, i.MaxImportStopSoc, i.MaxImportPrice, i.SolarSlots, i.Settings.SolarConfidence,
             i.Settings.DaytimeLoadKw, i.BuyPrices, i.ImportPrice, i.GridBuyPowerKw, i.LookAheadTolerance,
-            HotWaterPlanner.ExpectedFullKwhBefore(i.TankC, hour, i.PeakSettings.StartHour, i.HotWaterKwhPerDegC, hotWaterOkNow));
+            HotWaterPlanner.ExpectedHeatingKwhBefore(i.TankC, hour, i.PeakSettings.StartHour, i.HotWaterKwhPerDegC, hotWater.Ok, hotWater.SolarCoversFull));
 
         return GridBuyArbiter.Decide(new GridBuyArbiterInput(floorKnown, i.SocPercent is not null, baseInput, i.LookAheadBuyEnabled, look, i.PeakSettings, i.Peak, resell,
             i.ForceOn, soc, i.ForceTarget, i.MaxImportStopSoc, i.ImportPrice, i.MaxImportPrice, i.PreviousNextBuyWindow, i.Zone));

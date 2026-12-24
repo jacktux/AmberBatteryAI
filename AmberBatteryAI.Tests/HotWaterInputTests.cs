@@ -6,7 +6,7 @@ namespace AmberBatteryAI.Tests;
 public class HotWaterInputTests
 {
     private static HotWaterInput Make(double? tank = 60.6, double? soc = 40, SolarDelivery.Result? delivery = null, bool already = false, double minSoc = 35, double margin = 3) =>
-        new(tank, soc, 40, 20, 1, 20, 12, 0.19, null, delivery ?? new SolarDelivery.Result(1, 0, 0, false), already, 1, 1, 0.12, minSoc, margin);
+        new(tank, soc, 40, 60, 1, 20, 12, 0.19, null, delivery ?? new SolarDelivery.Result(1, 0, 0, false), already, 1, 1, 0.12, minSoc, margin);
 
     [Fact]
     public void ParseHelpers()
@@ -31,7 +31,7 @@ public class HotWaterInputTests
     {
         var i = Make();
         double net = SolarBudget.At(i.RemainingSolarKwh, i.AvgLoadKw, i.DaytimeLoadKw, i.HourOfDay, i.SolarConfidence).NetKwh;
-        var expected = HotWaterPlanner.AssessFull(i.TankC, i.SocPercent, 40, net, SocPlanner.RequiredKwhAt18(40, 1, 20), 0.12, 12, 0.19, null, 35, 3, false);
+        var expected = HotWaterPlanner.AssessFull(i.TankC, i.SocPercent, 40, net, SocPlanner.RequiredKwhAt18(40, 1, 20), 0.12, 12, 0.19, null, 35, 3, false, 40 - i.SocPercent / 100 * 40);
         var actual = HotWaterPlanner.Assess(i);
         Assert.Equal(expected.Ok, actual.Ok);
         Assert.Equal(expected.Detail, actual.Detail);

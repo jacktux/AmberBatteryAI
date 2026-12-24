@@ -1,6 +1,12 @@
 # Changelog
 # Changelog
 
+## 2.1.1
+
+### Fixed
+- Hot water no longer goes to Full (and a latched Full drops back to Minimal) on days when solar cannot cover refilling the battery plus the Full heating, because the battery would be filled from the grid. The rule is: Full needs net solar still to come >= room to the import stop SOC + (80 C - tank) x kWh per degree; a tank already on Full keeps it while solar is within 3 kWh of that. The reason is shown in `hot_water_full_ok` and the override log. A negative import price is exempt.
+- The peak resell hot water allowance (2.1.0) now counts the Full heating only on solar days; on grid days it counts just the Minimal heating still to come (up to 60 C).
+
 ## 2.1.0
 
 ### Changed

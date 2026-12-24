@@ -90,14 +90,16 @@ public class PeakPrepTests
     }
 
     [Fact]
-    public void ExpectedHotWaterCountsOnlyWhatTheScheduleWillStillHeatBeforeTheWindow()
+    public void ExpectedHeatingCountsFullOnSolarDaysAndOnlyMinimalOnGridDays()
     {
-        Assert.Equal(6.86, HotWaterPlanner.ExpectedFullKwhBefore(22.8, 10.25, 16, 0.12, false), 2);
-        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(80, 10.25, 16, 0.12, false));
-        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(null, 10.25, 16, 0.12, false));
-        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(22.8, 12, 16, 0.12, false));
-        Assert.True(HotWaterPlanner.ExpectedFullKwhBefore(22.8, 12, 16, 0.12, true) > 0);
-        Assert.Equal(0, HotWaterPlanner.ExpectedFullKwhBefore(22.8, 10, 11, 0.12, true));
+        Assert.Equal(6.86, HotWaterPlanner.ExpectedHeatingKwhBefore(22.8, 10.25, 16, 0.12, false, true), 2);
+        Assert.Equal(4.46, HotWaterPlanner.ExpectedHeatingKwhBefore(22.8, 10.25, 16, 0.12, false, false), 2);
+        Assert.Equal(0, HotWaterPlanner.ExpectedHeatingKwhBefore(80, 10.25, 16, 0.12, true, true));
+        Assert.Equal(0, HotWaterPlanner.ExpectedHeatingKwhBefore(61, 10.25, 16, 0.12, false, false));
+        Assert.Equal(0, HotWaterPlanner.ExpectedHeatingKwhBefore(null, 10.25, 16, 0.12, false, true));
+        Assert.Equal(4.46, HotWaterPlanner.ExpectedHeatingKwhBefore(22.8, 12, 16, 0.12, false, true), 2);
+        Assert.Equal(6.86, HotWaterPlanner.ExpectedHeatingKwhBefore(22.8, 12, 16, 0.12, true, true), 2);
+        Assert.Equal(4.46, HotWaterPlanner.ExpectedHeatingKwhBefore(22.8, 10, 11, 0.12, true, true), 2);
     }
 
     [Fact]
