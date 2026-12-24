@@ -44,7 +44,7 @@ public record EvGrabDecision(double Threshold, string Reason);
 /// <summary>
 /// Picks the SOC at which the car flow may start taking solar from the battery ("solar grab" threshold). The user's own
 /// value is the base: it is only raised while energy is held for a better export price, and only lowered when feed-in
-/// is zero or negative and solar is still to come. It never goes below the conserve target or the 20% hard floor.
+/// is zero or negative and solar is still to come. It never goes below the conserve target.
 /// </summary>
 public static class EvThresholdPlanner
 {

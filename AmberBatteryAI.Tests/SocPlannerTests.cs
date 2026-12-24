@@ -21,7 +21,9 @@ public class SocPlannerTests
     }
 
     [Theory]
-    [InlineData(5, 10)]
+    [InlineData(-5, 0)]
+    [InlineData(0, 0)]
+    [InlineData(5, 5)]
     [InlineData(15, 15)]
     [InlineData(45, 45)]
     [InlineData(150, 100)]
@@ -44,9 +46,9 @@ public class SocPlannerTests
         var sun = Sun(now, 10, 17, 8);
         Assert.Equal(12, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 30)!.Value, 2);
         Assert.Equal(10, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 25)!.Value, 2);
-        // A helper below 20 is honoured (15% = 6 kWh); the add-on never plans below 10%.
+        // A helper below 20 is honoured, with no built-in minimum (15% = 6 kWh, 5% = 2 kWh).
         Assert.Equal(6, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 15)!.Value, 2);
-        Assert.Equal(4, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 5)!.Value, 2);
+        Assert.Equal(2, SocPlanner.HourlyFloorKwh(40, now, sun, 0.75, 1.0, 0, 0.6, 5)!.Value, 2);
     }
 
     [Fact]
@@ -55,7 +57,8 @@ public class SocPlannerTests
         Assert.Equal(10, SocPlanner.FloorKwh(40, 0.75, 50, 0, 12, 25), 2);
         Assert.Equal(25, SocPlanner.EffectiveHardFloorPercent(25));
         Assert.Equal(15, SocPlanner.EffectiveHardFloorPercent(15));
-        Assert.Equal(10, SocPlanner.EffectiveHardFloorPercent(3));
+        Assert.Equal(3, SocPlanner.EffectiveHardFloorPercent(3));
+        Assert.Equal(0, SocPlanner.EffectiveHardFloorPercent(0));
     }
 
     [Fact]

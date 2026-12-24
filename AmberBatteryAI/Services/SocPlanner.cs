@@ -34,18 +34,18 @@ public static class SocPlanner
     }
 
     public const double MorningTargetPercent = 30;
-    /// <summary>The lowest SOC the add-on will ever plan for (the lowest stop SOC the options allow). The conserve helper can set a higher floor.</summary>
-    public const double HardFloorPercent = 10;
+    /// <summary>No built-in minimum: the conserve helper (input_number.battery_conserve_at_6am, 0-100) is the lowest SOC the planners use.</summary>
+    public const double HardFloorPercent = 0;
     public const double OvernightHours = 12;
 
     /// <summary>
     /// The lowest SOC the planners will ever plan to use: the user's conserve target (input_number.battery_conserve_at_6am),
-    /// but never below the absolute <see cref="HardFloorPercent"/> of the battery.
+    /// taken as given (0-100, no built-in minimum).
     /// </summary>
     public static double EffectiveHardFloorPercent(double conservePercent) =>
         Math.Max(HardFloorPercent, double.IsFinite(conservePercent) ? Math.Min(conservePercent, 100) : MorningTargetPercent);
 
-    /// <summary>Keeps the user's 06:00 target between the 20% hard floor and 100%.</summary>
+    /// <summary>Keeps the user's 06:00 target between 0% and 100%; an unreadable value falls back to 30%.</summary>
     public static double ClampMorningTarget(double percent) =>
         double.IsFinite(percent) ? Math.Clamp(percent, HardFloorPercent, 100) : MorningTargetPercent;
 
@@ -55,7 +55,7 @@ public static class SocPlanner
 
     /// <summary>
     /// Lowest stored energy allowed now so the battery is at the morning target (30%) at 06:00 next day.
-    /// Before 18:00 the net solar still to come (after heating) can make up the shortfall at 18:00. Never below the 20% hard floor.
+    /// Before 18:00 the net solar still to come (after heating) can make up the shortfall at 18:00. Never below the conserve target.
     /// </summary>
     public static double FloorKwh(double capacityKwh, double avgLoadKw, double netSolarKwhUntil18, double heatingReserveKwh, double hourOfDay, double morningTargetPercent = MorningTargetPercent)
     {
@@ -103,7 +103,7 @@ public static class SocPlanner
     /// <summary>
     /// Lowest stored energy allowed now so the battery still reaches the morning target at 06:00, from a backward energy
     /// balance over 15-minute steps: each step's required energy is the next step's requirement minus that step's net
-    /// energy (haircut solar minus house load), kept between the 20% hard floor and capacity. Unlike the lump-sum
+    /// energy (haircut solar minus house load), kept between the conserve target and capacity. Unlike the lump-sum
     /// FloorKwh this respects when the solar arrives. <paramref name="morningLoadKw"/> (0 = off) is the house load assumed from 06:00 until solar takes over. Returns null when there is no solar forecast to use.
     /// </summary>
     public static double? HourlyFloorKwh(double capacityKwh, DateTime now, IReadOnlyList<SolarSlot> slots, double avgLoadKw, double daytimeLoadKw, double heatingReserveKwh, double solarConfidence, double morningTargetPercent = MorningTargetPercent, double morningSolarFallbackHour = DefaultMorningSolarStartHour, double morningLoadKw = 0)

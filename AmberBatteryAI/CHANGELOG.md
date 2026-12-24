@@ -1,6 +1,11 @@
 # Changelog
 # Changelog
 
+## 2.2.0
+
+### Changed
+- `input_number.battery_conserve_at_6am` is now used as given (0-100) with no built-in minimum; it was raised to at least 10%. The floor planners, day projection, EV grab threshold, spike override and prompt all follow the helper. A missing or unreadable helper still falls back to 30%. The options `min_export_stop_soc` (20) and `min_import_stop_soc` (30) are unchanged and still limit the export and import stop SOC when the helper is lower.
+
 ## 2.1.1
 
 ### Fixed

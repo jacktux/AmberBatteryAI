@@ -23,10 +23,10 @@ public class ConserveFloorAlignmentTests
     }
 
     [Fact]
-    public void ALowConserveStillUsesTheAbsoluteHardFloor()
+    public void ALowConserveIsUsedAsGiven()
     {
         Assert.Equal(SocPlanner.HardFloorPercent, EvThresholdPlanner.Decide(Input(floor: 0, conserve: 0, EvPriority.MustCharge)).Threshold);
-        Assert.Equal(SocPlanner.HardFloorPercent, EvThresholdPlanner.Decide(Input(floor: 0, conserve: 5, EvPriority.MustCharge)).Threshold);
+        Assert.Equal(5, EvThresholdPlanner.Decide(Input(floor: 0, conserve: 5, EvPriority.MustCharge)).Threshold);
     }
 
     [Fact]

@@ -46,7 +46,7 @@ public static class FloorPlanner
 
     /// <summary>
     /// Hourly backward balance, falling back to the lump-sum floor when there is no solar forecast. The surplus is what is stored
-    /// above the floor and the reserve. The floor SOC is the floor plus the reserve, never below the hard floor.
+    /// above the floor and the reserve. The floor SOC is the floor plus the reserve, never below the conserve target.
     /// </summary>
     public static FloorResult Compute(FloorInput i)
     {

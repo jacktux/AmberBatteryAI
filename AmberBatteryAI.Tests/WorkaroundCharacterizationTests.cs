@@ -36,15 +36,16 @@ public class WorkaroundCharacterizationTests
     }
 
     [Fact]
-    public void FloorIsCappedAtCapacityAndNeverBelowTheHardFloor()
+    public void FloorIsCappedAtCapacityAndNeverBelowTheConserveTarget()
     {
         Assert.Equal(40, SocPlanner.FloorKwh(40, 5, 0, 0, 20), 2);
-        Assert.Equal(4, SocPlanner.FloorKwh(40, 0, 1000, 0, 10, 5), 2);   // conserve 5% -> hard floor 10% of 40
+        Assert.Equal(2, SocPlanner.FloorKwh(40, 0, 1000, 0, 10, 5), 2);   // conserve 5% is honoured: 5% of 40
         Assert.Equal(12, SocPlanner.FloorKwh(40, -2, 0, 0, 20), 2);       // negative load is ignored
     }
 
     [Theory]
-    [InlineData(5, 10)]
+    [InlineData(0, 0)]
+    [InlineData(5, 5)]
     [InlineData(10, 10)]
     [InlineData(35, 35)]
     [InlineData(150, 100)]
