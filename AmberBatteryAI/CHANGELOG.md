@@ -1,6 +1,11 @@
 # Changelog
 # Changelog
 
+## 2.2.1
+
+### Changed
+- Node-RED flow `Flows/EV Solar Charging.json` is now V4.2: 1-phase `WATTS_PER_AMP` 380 -> 240 (3-phase stays 720); with the battery charging, available watts = car power + battery charge - battery charge target - buffer (instead of solar minus buffer and target, which ignored house load); `ONE_PHASE_DROP_WATTS` 3500 -> 4300 (3-phase 6 A needs about 4.3 kW); removed nine unused, disconnected `api-current-state` nodes.
+
 ## 2.2.0
 
 ### Changed

@@ -2,7 +2,7 @@
   {
     "id": "5afceaab6e19a077",
     "type": "tab",
-    "label": "EV Solar Charging V4.1",
+    "label": "EV Solar Charging V4.2",
     "disabled": false,
     "info": ""
   },
@@ -49,7 +49,7 @@
     "type": "function",
     "z": "5afceaab6e19a077",
     "name": "Available Watts",
-    "func": "const cfg =\n    flow.get(\"evConfig\");\n\nconst solar =\n    Number(msg.solar) || 0;\n\nconst batteryPower =\n    Number(msg.battery_power) || 0;\n\nconst currentChargingPower =\n    Number(msg.charging_power) || 0;\n\nconst gridPower =\n    Number(msg.grid_power) || 0;\n\nconst exportWatts =\n    Math.max(0, -gridPower);\n\nlet availableWatts;\n\nif (batteryPower < 0) {\n    availableWatts =\n        solar\n        - cfg.BUFFER_WATTS\n        - cfg.BATTERY_CHARGE_TARGET_WATTS;\n}\nelse {\n    availableWatts =\n        currentChargingPower\n        -\n        Math.max(\n            0,\n            batteryPower -\n            cfg.MAX_BATTERY_DRAIN_WATTS\n        )\n        -\n        cfg.BUFFER_WATTS;\n}\n\navailableWatts += exportWatts;\nmsg.availableWatts = Math.max(0, availableWatts);\n\nnode.status({\n    fill: \"blue\",\n    shape: \"dot\",\n    text:\n        `Solar:${Math.round(solar)}W ` +\n        `Bat:${Math.round(batteryPower)}W ` +\n        `Avail:${Math.round(msg.availableWatts)}W`\n});\n\nreturn msg;",
+    "func": "const cfg =\n    flow.get(\"evConfig\");\n\nconst solar =\n    Number(msg.solar) || 0;\n\nconst batteryPower =\n    Number(msg.battery_power) || 0;\n\nconst currentChargingPower =\n    Number(msg.charging_power) || 0;\n\nconst gridPower =\n    Number(msg.grid_power) || 0;\n\nconst exportWatts =\n    Math.max(0, -gridPower);\n\nlet availableWatts;\n\nif (batteryPower < 0) {\n    availableWatts =\n        currentChargingPower\n        + (-batteryPower)\n        - cfg.BATTERY_CHARGE_TARGET_WATTS\n        - cfg.BUFFER_WATTS;\n}\nelse {\n    availableWatts =\n        currentChargingPower\n        -\n        Math.max(\n            0,\n            batteryPower -\n            cfg.MAX_BATTERY_DRAIN_WATTS\n        )\n        -\n        cfg.BUFFER_WATTS;\n}\n\navailableWatts += exportWatts;\nmsg.availableWatts = Math.max(0, availableWatts);\n\nnode.status({\n    fill: \"blue\",\n    shape: \"dot\",\n    text:\n        `Solar:${Math.round(solar)}W ` +\n        `Bat:${Math.round(batteryPower)}W ` +\n        `Avail:${Math.round(msg.availableWatts)}W`\n});\n\nreturn msg;",
     "outputs": 1,
     "timeout": "",
     "noerr": 0,
@@ -195,115 +195,6 @@
     "wires": [ [ "2e4b0fb03b5de304" ] ]
   },
   {
-    "id": "bb6d3e4ba007e919",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Gather Solar Data",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "halt_if_compare": "is",
-    "entity_id": "sensor.la_electrical_solar_power",
-    "state_type": "num",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "solar",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 330,
-    "y": 980,
-    "wires": [ [ "e71c10b6e0661e15" ] ]
-  },
-  {
-    "id": "e71c10b6e0661e15",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Battery Power",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "sensor.la_electrical_battery_power",
-    "state_type": "num",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "battery_power",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 530,
-    "y": 980,
-    "wires": [ [ "e440096b91c8c985" ] ]
-  },
-  {
-    "id": "e440096b91c8c985",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Battery SoC",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "sensor.la_electrical_battery_soc",
-    "state_type": "num",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "battery_soc",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 720,
-    "y": 980,
-    "wires": [ [ "0b49cc22b2e172c1" ] ]
-  },
-  {
-    "id": "0b49cc22b2e172c1",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Current EV Power",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "sensor.wattpilot_charging_power",
-    "state_type": "num",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "charging_power",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 180,
-    "y": 1060,
-    "wires": [ [ "a64250363753817d" ] ]
-  },
-  {
     "id": "76de0a2ad330e396",
     "type": "api-current-state",
     "z": "5afceaab6e19a077",
@@ -345,60 +236,6 @@
       [ "d232aa2c9d6b0123" ],
       []
     ]
-  },
-  {
-    "id": "a64250363753817d",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Solar Grab Threshold",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "input_number.ev_solar_grab_threshold",
-    "state_type": "num",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "tracking_soc",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 410,
-    "y": 1060,
-    "wires": [ [ "0b1c2ffafc370491" ] ]
-  },
-  {
-    "id": "0b1c2ffafc370491",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Grid Power",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "sensor.la_electrical_grid_power",
-    "state_type": "num",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "grid_power",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 620,
-    "y": 1060,
-    "wires": [ [ "da4100598a8de221" ] ]
   },
   {
     "id": "f30ba63abb74e46b",
@@ -486,7 +323,7 @@
     "type": "function",
     "z": "5afceaab6e19a077",
     "name": "EV Config",
-    "func": "// 1. Check if an upstream node explicitly sent a phase mode\n// 2. If not, look up the last saved phase mode from memory\n// 3. Fall back to \"1\" (single phase) if nothing exists yet\n//let activePhase = msg.phase_mode || flow.get(\"active_phase_mode\") || \"1\";\nlet activePhase = msg.phase_mode || flow.get(\"active_phase_mode\") || \"1\";\n\nif (activePhase === \"1 Phase\") {\n    activePhase = \"1\";\n}\n\nlet wattsPerAmp = 380; // Default fallback to 1-Phase buffer profile\n\nif (activePhase === \"Auto\") {\n//if (activePhase === \"3\" || activePhase === \"Auto\" || activePhase === \"three\") {\n    // 3-Phase multiplier: 240V * 3 phases = 720W per Amp\n    wattsPerAmp = 720; \n} else {\n    // 1-Phase: Standard single phase calculation\n    wattsPerAmp = 380; \n}\n\nflow.set(\"evConfig\", {\n    WATTS_PER_AMP: wattsPerAmp,\n    MIN_AMPS: 6,\n    MAX_AMPS: 20,\n    BUFFER_WATTS: 100,\n    BATTERY_CHARGE_TARGET_WATTS: 500,\n    MAX_BATTERY_DRAIN_WATTS: 100,\n    REQUIRED_BATTERY_SOC: 20,\n    DEFAULT_TRACKING_SOC: 90,\n    STOP_THRESHOLD: 5,\n    STOP_DELAY_SECONDS: 120,\n    RAMP_UP_STEP_SMALL: 1,\n    RAMP_UP_STEP_LARGE: 1,\n    RAMP_UP_DIFF_THRESHOLD: 999,\n    AMP_DEADBAND: 0,\n    FORCE_MAX_IF_EXPORTING: true,\n    EXPORT_BOOST_WATTS: 150,\n    REQUIRE_BATTERY_CHARGING_FOR_BOOST: true,\n    EXPORT_BOOST_DELAY_SECONDS: 60,\n    EV_CHARGING_THRESHOLD_WATTS: 200,\n    // V4: stop the car (after the normal 120 s) while the battery is buying from the grid, unless the car priority is Must Charge.\n    BLOCK_CAR_WHILE_IMPORTING: true,\n    // V4: once the car may take solar, it keeps going until SOC falls this many points below the grab threshold.\n    SOLAR_GRAB_HYSTERESIS: 2,\n    // V4.1: do nothing while the car is unplugged or its priority is Off; and never press Start more than once in this time.\n    RESTART_COOLDOWN_SECONDS: 60,\n    GATE_STOP_COOLDOWN_SECONDS: 60,\n});\n\nnode.status({\n    fill: \"green\",\n    shape: \"dot\",\n    text: `Config Loaded (${activePhase === \"Auto\" ? \"3-Ph\" : \"1-Ph\"}: ${wattsPerAmp}W/A)`\n});\n\n// Pass it forward down the message chain just in case\nmsg.phase_mode = activePhase;\n\nreturn msg;\n",
+    "func": "// 1. Check if an upstream node explicitly sent a phase mode\n// 2. If not, look up the last saved phase mode from memory\n// 3. Fall back to \"1\" (single phase) if nothing exists yet\n//let activePhase = msg.phase_mode || flow.get(\"active_phase_mode\") || \"1\";\nlet activePhase = msg.phase_mode || flow.get(\"active_phase_mode\") || \"1\";\n\nif (activePhase === \"1 Phase\") {\n    activePhase = \"1\";\n}\n\nlet wattsPerAmp = 240; // Default fallback to 1-Phase buffer profile\n\nif (activePhase === \"Auto\") {\n//if (activePhase === \"3\" || activePhase === \"Auto\" || activePhase === \"three\") {\n    // 3-Phase multiplier: 240V * 3 phases = 720W per Amp\n    wattsPerAmp = 720; \n} else {\n    // 1-Phase: Standard single phase calculation\n    wattsPerAmp = 240; \n}\n\nflow.set(\"evConfig\", {\n    WATTS_PER_AMP: wattsPerAmp,\n    MIN_AMPS: 6,\n    MAX_AMPS: 20,\n    BUFFER_WATTS: 100,\n    BATTERY_CHARGE_TARGET_WATTS: 500,\n    MAX_BATTERY_DRAIN_WATTS: 100,\n    REQUIRED_BATTERY_SOC: 20,\n    DEFAULT_TRACKING_SOC: 90,\n    STOP_THRESHOLD: 5,\n    STOP_DELAY_SECONDS: 120,\n    RAMP_UP_STEP_SMALL: 1,\n    RAMP_UP_STEP_LARGE: 1,\n    RAMP_UP_DIFF_THRESHOLD: 999,\n    AMP_DEADBAND: 0,\n    FORCE_MAX_IF_EXPORTING: true,\n    EXPORT_BOOST_WATTS: 150,\n    REQUIRE_BATTERY_CHARGING_FOR_BOOST: true,\n    EXPORT_BOOST_DELAY_SECONDS: 60,\n    EV_CHARGING_THRESHOLD_WATTS: 200,\n    // V4: stop the car (after the normal 120 s) while the battery is buying from the grid, unless the car priority is Must Charge.\n    BLOCK_CAR_WHILE_IMPORTING: true,\n    // V4: once the car may take solar, it keeps going until SOC falls this many points below the grab threshold.\n    SOLAR_GRAB_HYSTERESIS: 2,\n    // V4.1: do nothing while the car is unplugged or its priority is Off; and never press Start more than once in this time.\n    RESTART_COOLDOWN_SECONDS: 60,\n    GATE_STOP_COOLDOWN_SECONDS: 60,\n});\n\nnode.status({\n    fill: \"green\",\n    shape: \"dot\",\n    text: `Config Loaded (${activePhase === \"Auto\" ? \"3-Ph\" : \"1-Ph\"}: ${wattsPerAmp}W/A)`\n});\n\n// Pass it forward down the message chain just in case\nmsg.phase_mode = activePhase;\n\nreturn msg;\n",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -596,7 +433,7 @@
     "type": "function",
     "z": "5afceaab6e19a077",
     "name": "Phase Manager",
-    "func": "const now = Date.now();\n\n// ------------------\n// Configuration\n// ------------------\nconst COOLDOWN_MS = 15 * 60 * 1000;\n\nconst THREE_PHASE_START_WATTS = 4800;\nconst ONE_PHASE_DROP_WATTS    = 3500;\n\n// ------------------\n// Current State\n// ------------------\nlet currentPhaseMode =\n    flow.get(\"active_phase_mode\") || \"1\";\n\n// Normalise anything coming from HA\nif (\n    currentPhaseMode === \"1 Phase\" ||\n    currentPhaseMode === \"1\"\n) {\n    currentPhaseMode = \"1\";\n}\nelse {\n    currentPhaseMode = \"Auto\";\n}\n\nlet lastSwitchTime =\n    flow.get(\"last_phase_switch_time\");\n\nif (!lastSwitchTime) {\n    lastSwitchTime = now - COOLDOWN_MS;\n    flow.set(\n        \"last_phase_switch_time\",\n        lastSwitchTime\n    );\n}\n\nconst availableWatts =\n    Number(msg.availableWatts) || 0;\n\nlet targetPhaseMode =\n    currentPhaseMode;\n\n// ------------------\n// Phase Decisions\n// ------------------\nif (\n    now - lastSwitchTime >= COOLDOWN_MS\n) {\n\n    if (\n        currentPhaseMode === \"1\" &&\n        availableWatts >= THREE_PHASE_START_WATTS\n    ) {\n        targetPhaseMode = \"Auto\";\n    }\n\n    else if (\n        currentPhaseMode === \"Auto\" &&\n        availableWatts < ONE_PHASE_DROP_WATTS\n    ) {\n        targetPhaseMode = \"1\";\n    }\n\n    if (\n        targetPhaseMode !== currentPhaseMode\n    ) {\n\n        flow.set(\n            \"active_phase_mode\",\n            targetPhaseMode\n        );\n\n        flow.set(\n            \"last_phase_switch_time\",\n            now\n        );\n\n        const haValue =\n            targetPhaseMode === \"1\"\n                ? \"1 Phase\"\n                : \"Auto\";\n\n        node.send([\n            null,\n            { payload: haValue }\n        ]);\n    }\n}\n\nmsg.phase_mode = targetPhaseMode;\n\nconst remainingSec =\n    Math.max(\n        0,\n        Math.round(\n            (\n                COOLDOWN_MS -\n                (\n                    now -\n                    lastSwitchTime\n                )\n            ) / 1000\n        )\n    );\n\nnode.status({\n    fill:\n        remainingSec > 0\n            ? \"yellow\"\n            : \"green\",\n    shape: \"dot\",\n    text:\n        `Current:${currentPhaseMode === \"1\"\n            ? \"1 Phase\"\n            : \"Auto\"} ` +\n        `Avail:${Math.round(\n            availableWatts\n        )}W`\n});\n\nreturn [msg, null];",
+    "func": "const now = Date.now();\n\n// ------------------\n// Configuration\n// ------------------\nconst COOLDOWN_MS = 15 * 60 * 1000;\n\nconst THREE_PHASE_START_WATTS = 4800;\nconst ONE_PHASE_DROP_WATTS    = 4300;\n\n// ------------------\n// Current State\n// ------------------\nlet currentPhaseMode =\n    flow.get(\"active_phase_mode\") || \"1\";\n\n// Normalise anything coming from HA\nif (\n    currentPhaseMode === \"1 Phase\" ||\n    currentPhaseMode === \"1\"\n) {\n    currentPhaseMode = \"1\";\n}\nelse {\n    currentPhaseMode = \"Auto\";\n}\n\nlet lastSwitchTime =\n    flow.get(\"last_phase_switch_time\");\n\nif (!lastSwitchTime) {\n    lastSwitchTime = now - COOLDOWN_MS;\n    flow.set(\n        \"last_phase_switch_time\",\n        lastSwitchTime\n    );\n}\n\nconst availableWatts =\n    Number(msg.availableWatts) || 0;\n\nlet targetPhaseMode =\n    currentPhaseMode;\n\n// ------------------\n// Phase Decisions\n// ------------------\nif (\n    now - lastSwitchTime >= COOLDOWN_MS\n) {\n\n    if (\n        currentPhaseMode === \"1\" &&\n        availableWatts >= THREE_PHASE_START_WATTS\n    ) {\n        targetPhaseMode = \"Auto\";\n    }\n\n    else if (\n        currentPhaseMode === \"Auto\" &&\n        availableWatts < ONE_PHASE_DROP_WATTS\n    ) {\n        targetPhaseMode = \"1\";\n    }\n\n    if (\n        targetPhaseMode !== currentPhaseMode\n    ) {\n\n        flow.set(\n            \"active_phase_mode\",\n            targetPhaseMode\n        );\n\n        flow.set(\n            \"last_phase_switch_time\",\n            now\n        );\n\n        const haValue =\n            targetPhaseMode === \"1\"\n                ? \"1 Phase\"\n                : \"Auto\";\n\n        node.send([\n            null,\n            { payload: haValue }\n        ]);\n    }\n}\n\nmsg.phase_mode = targetPhaseMode;\n\nconst remainingSec =\n    Math.max(\n        0,\n        Math.round(\n            (\n                COOLDOWN_MS -\n                (\n                    now -\n                    lastSwitchTime\n                )\n            ) / 1000\n        )\n    );\n\nnode.status({\n    fill:\n        remainingSec > 0\n            ? \"yellow\"\n            : \"green\",\n    shape: \"dot\",\n    text:\n        `Current:${currentPhaseMode === \"1\"\n            ? \"1 Phase\"\n            : \"Auto\"} ` +\n        `Avail:${Math.round(\n            availableWatts\n        )}W`\n});\n\nreturn [msg, null];",
     "outputs": 2,
     "timeout": 0,
     "noerr": 0,
@@ -609,87 +446,6 @@
       [ "2ea2a99a58555c03" ],
       [ "7e69967bdbc92eab" ]
     ]
-  },
-  {
-    "id": "da4100598a8de221",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Grid Mode",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "sensor.battery_grid_mode",
-    "state_type": "str",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "grid_mode",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 820,
-    "y": 1060,
-    "wires": [ [ "f647ed178cb57fe8" ] ]
-  },
-  {
-    "id": "f647ed178cb57fe8",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get EV Priority",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "input_select.ev_charge_priority",
-    "state_type": "str",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "ev_priority",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 180,
-    "y": 1140,
-    "wires": [ [ "e1b23ff836f6fc65" ] ]
-  },
-  {
-    "id": "e1b23ff836f6fc65",
-    "type": "api-current-state",
-    "z": "5afceaab6e19a077",
-    "name": "Get Car Plug",
-    "server": "2bfdfdd5.245c92",
-    "version": 3,
-    "outputs": 1,
-    "halt_if": "",
-    "halt_if_type": "str",
-    "entity_id": "binary_sensor.garage_ev3_ev_battery_plug",
-    "state_type": "str",
-    "blockInputOverrides": false,
-    "outputProperties": [
-      {
-        "property": "car_plug",
-        "propertyType": "msg",
-        "value": "",
-        "valueType": "entityState"
-      }
-    ],
-    "for": "",
-    "forType": "num",
-    "x": 370,
-    "y": 1140,
-    "wires": [ [] ]
   },
   {
     "id": "507989cf8c65a161",
